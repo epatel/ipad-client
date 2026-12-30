@@ -38,16 +38,17 @@ final class PageTests: XCTestCase {
         XCTAssertNil(PageLayout(nil).ticked(Page()))
 
         let row = layout.checkboxes[2].row
-        page.tapped = [try XCTUnwrap(layout.checkbox(at: CGPoint(x: 700, y: row.midY)))]
-        XCTAssertEqual(layout.ticked(page), ["Maybe"])
-
+        let label = CGPoint(x: 700, y: row.midY)
+        XCTAssertEqual(layout.checkbox(at: label), 2)
+        XCTAssertNil(layout.checkbox(atPen: label), "the Pencil writes next to the box")
         let box = layout.checkboxes[0].box
-        page.drawing = ink([box.origin, CGPoint(x: box.midX, y: box.midY), CGPoint(x: box.maxX, y: box.minY)])
-        XCTAssertEqual(layout.ticked(page), ["Yes", "Maybe"])
+        XCTAssertEqual(layout.checkbox(atPen: CGPoint(x: box.midX, y: box.midY)), 0)
 
-        page.tapped = []
-        page.drawing = ink([CGPoint(x: 50, y: box.midY), CGPoint(x: 400, y: box.midY)])
-        XCTAssertEqual(layout.ticked(page), [], "a line through the option is a cross-out")
+        page.ticked = [2, 0]
+        XCTAssertEqual(layout.ticked(page), ["Yes", "Maybe"])
+        page.ticked = []
+        page.drawing = ink([box.origin, CGPoint(x: box.midX, y: box.midY)])
+        XCTAssertEqual(layout.ticked(page), [], "only what looks ticked is ticked")
     }
 
     func testPictureOfATallPageShowsThePartWithMarks() {

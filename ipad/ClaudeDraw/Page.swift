@@ -14,11 +14,16 @@ struct Page: Codable, Identifiable {
     /// The Claude session that Send goes to.
     var session: String?
     var drawing = PKDrawing()
-    /// Checkboxes ticked with a finger. Ink in a box also ticks it: see PageLayout.
-    var tapped: Set<Int> = []
+    /// Positions of the ticked checkboxes.
+    var ticked: Set<Int> = []
     var isSent = false
 
-    var hasMarks: Bool { !drawing.strokes.isEmpty || !tapped.isEmpty }
+    enum CodingKeys: String, CodingKey {
+        case id, created, content, session, drawing, isSent
+        case ticked = "tapped"  // its name in pages that are saved already
+    }
+
+    var hasMarks: Bool { !drawing.strokes.isEmpty || !ticked.isEmpty }
     var isUnsent: Bool { hasMarks && !isSent }
     var isUntouchedPaper: Bool { content == nil && !hasMarks }
 }

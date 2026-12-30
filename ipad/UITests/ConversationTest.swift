@@ -21,6 +21,7 @@ final class ConversationTest: XCTestCase {
                 .withOffset(CGVector(dx: x * zoom, dy: app.navigationBars.firstMatch.frame.maxY + y * zoom))
         }
         at(300, 145).tap()  // the first checkbox, by its label
+        at(78, 200).press(forDuration: 0.05, thenDragTo: at(84, 206))  // the second, as the Pencil does
         at(200, 700).press(forDuration: 0.05, thenDragTo: at(800, 900))
         keep("before Send")
         app.buttons["Send"].tap()

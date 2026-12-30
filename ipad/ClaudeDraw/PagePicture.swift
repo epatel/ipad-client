@@ -21,7 +21,7 @@ enum PagePicture {
             renderer.fill(CGRect(origin: .zero, size: size))
             renderer.cgContext.scaleBy(x: scale, y: scale)
             renderer.cgContext.translateBy(x: -area.minX, y: -area.minY)
-            layout.draw(tapped: page.tapped)
+            layout.draw(ticked: page.ticked)
             ink(page.drawing, area: area, scale: scale).draw(in: area)
         }
         if let png = image.pngData(), png.count <= maxPNG { return png }
@@ -34,7 +34,7 @@ enum PagePicture {
         let height = max(layout.height, ink.isNull ? 0 : ink.maxY + 20)
         let whole = CGRect(x: 0, y: 0, width: PageLayout.width, height: height)
         guard height > PageLayout.minHeight else { return whole }
-        let marks = page.tapped.reduce(ink) { $0.union(layout.checkboxes[$1].row) }
+        let marks = page.ticked.reduce(ink) { $0.union(layout.checkboxes[$1].row) }
         guard !marks.isNull else { return whole }
         let top = max(0, marks.minY - context)
         let bottom = min(height, max(marks.maxY + context, top + PageLayout.minHeight))

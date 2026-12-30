@@ -84,30 +84,21 @@ struct PageLayout {
         checkboxes.firstIndex { $0.row.contains(point) }
     }
 
+    /// The checkbox that the Pencil lands on. Next to the box it writes as usual.
+    func checkbox(atPen point: CGPoint) -> Int? {
+        checkboxes.firstIndex { $0.box.insetBy(dx: -8, dy: -8).contains(point) }
+    }
+
     /// The labels of the ticked boxes, or nil if the page has no boxes.
     func ticked(_ page: Page) -> [String]? {
         guard !checkboxes.isEmpty else { return nil }
-        return checkboxes.enumerated()
-            .filter { page.tapped.contains($0.offset) || isInked($0.element, in: page.drawing) }
-            .map(\.element.label)
-    }
-
-    /// A tick is small and in the box. A line through the whole option, or a circle around it, is not a tick.
-    private func isInked(_ checkbox: Checkbox, in drawing: PKDrawing) -> Bool {
-        let limit = checkbox.box.width * 3
-        return drawing.strokes.contains { stroke in
-            let bounds = stroke.renderBounds
-            guard bounds.width < limit, bounds.height < limit, bounds.intersects(checkbox.box) else { return false }
-            return stroke.path.interpolatedPoints(by: .distance(3)).contains {
-                checkbox.box.contains($0.location.applying(stroke.transform))
-            }
-        }
+        return checkboxes.indices.filter(page.ticked.contains).map { checkboxes[$0].label }
     }
 
     // MARK: Drawing
 
     /// Draws everything but the ink in the current graphics context.
-    func draw(tapped: Set<Int>) {
+    func draw(ticked: Set<Int>) {
         for item in items {
             switch item {
             case .text(let text, let frame):
@@ -121,7 +112,7 @@ struct PageLayout {
             let outline = UIBezierPath(roundedRect: checkbox.box.insetBy(dx: 1.5, dy: 1.5), cornerRadius: 6)
             outline.lineWidth = 3
             outline.stroke()
-            if tapped.contains(index) { drawTick(in: checkbox.box) }
+            if ticked.contains(index) { drawTick(in: checkbox.box) }
         }
     }
 

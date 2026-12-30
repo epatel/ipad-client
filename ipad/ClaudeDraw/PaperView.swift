@@ -6,14 +6,14 @@ struct PaperView: UIViewRepresentable {
     let page: Page
     let layout: PageLayout
     let onDraw: (PKDrawing, UUID) -> Void
-    let onTap: (Int, UUID) -> Void
+    let onToggle: (Int, UUID) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> PaperCanvas {
         let canvas = PaperCanvas()
         canvas.delegate = context.coordinator
-        context.coordinator.watchTaps(on: canvas)
+        context.coordinator.watchCheckboxes(on: canvas)
         return canvas
     }
 
@@ -30,6 +30,9 @@ struct PaperView: UIViewRepresentable {
 
     final class Coordinator: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDelegate {
         var view: PaperView?
+        private let finger = UITapGestureRecognizer()
+        private let pen = UILongPressGestureRecognizer()
+        private var lastPenTick = Date.distantPast
 
         func canvasViewDrawingDidChange(_ canvas: PKCanvasView) {
             // Also called when a page is opened. That is not a change by the user.
@@ -47,30 +50,53 @@ struct PaperView: UIViewRepresentable {
             (scrollView as? PaperCanvas)?.sheet.sharpen()
         }
 
-        func watchTaps(on canvas: PaperCanvas) {
-            let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
-            tap.allowedTouchTypes = [UITouch.TouchType.direct.rawValue as NSNumber]
-            tap.delegate = self
-            canvas.addGestureRecognizer(tap)
+        /// A finger ticks with a short tap on the whole row, because a longer touch may be a palm.
+        /// The Pencil ticks as soon as it lands on the box, and leaves no ink there.
+        func watchCheckboxes(on canvas: PaperCanvas) {
+            finger.addTarget(self, action: #selector(fingerTapped))
+            finger.allowedTouchTypes = [UITouch.TouchType.direct.rawValue as NSNumber]
+            pen.addTarget(self, action: #selector(penLanded))
+            pen.minimumPressDuration = 0
+            pen.allowedTouchTypes = [UITouch.TouchType.pencil.rawValue as NSNumber]
             #if targetEnvironment(simulator)
-            canvas.drawingGestureRecognizer.require(toFail: tap)  // there the finger also draws
+            // There the finger is also the Pencil: on a box as the Pencil, on the label as a finger.
+            pen.allowedTouchTypes = finger.allowedTouchTypes
+            finger.require(toFail: pen)
+            canvas.drawingGestureRecognizer.require(toFail: finger)
             #endif
+            canvas.drawingGestureRecognizer.require(toFail: pen)
+            for gesture in [finger, pen] {
+                gesture.delegate = self
+                canvas.addGestureRecognizer(gesture)
+            }
         }
 
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            checkbox(at: touch.location(in: gesture.view), in: gesture.view) != nil
+            checkbox(at: touch.location(in: gesture.view), for: gesture) != nil
         }
 
-        @objc private func tapped(_ gesture: UITapGestureRecognizer) {
-            guard let view, let index = checkbox(at: gesture.location(in: gesture.view), in: gesture.view)
+        @objc private func fingerTapped() {
+            toggleBox(under: finger)
+        }
+
+        @objc private func penLanded() {
+            guard pen.state == .began else { return }
+            // The second line of a cross must not untick the box again.
+            let isSameMark = Date().timeIntervalSince(lastPenTick) < 0.6
+            lastPenTick = Date()
+            if !isSameMark { toggleBox(under: pen) }
+        }
+
+        private func toggleBox(under gesture: UIGestureRecognizer) {
+            guard let view, let index = checkbox(at: gesture.location(in: gesture.view), for: gesture)
             else { return }
-            view.onTap(index, view.page.id)
+            view.onToggle(index, view.page.id)
         }
 
-        private func checkbox(at point: CGPoint, in canvas: UIView?) -> Int? {
-            guard let canvas = canvas as? PaperCanvas else { return nil }
-            let zoom = canvas.zoomScale
-            return view?.layout.checkbox(at: CGPoint(x: point.x / zoom, y: point.y / zoom))
+        private func checkbox(at point: CGPoint, for gesture: UIGestureRecognizer) -> Int? {
+            guard let zoom = (gesture.view as? PaperCanvas)?.zoomScale, let layout = view?.layout else { return nil }
+            let place = CGPoint(x: point.x / zoom, y: point.y / zoom)
+            return gesture === pen ? layout.checkbox(atPen: place) : layout.checkbox(at: place)
         }
     }
 }
@@ -138,7 +164,7 @@ final class SheetView: UIView {
     private static let maxPixels: CGFloat = 6000  // in height, to limit the memory when zoomed in
 
     private(set) var page: UUID?
-    private var tapped: Set<Int> = []
+    private var ticked: Set<Int> = []
     private var layout: PageLayout?
 
     var pageHeight: CGFloat { layout?.height ?? PageLayout.minHeight }
@@ -153,10 +179,10 @@ final class SheetView: UIView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     func show(_ page: Page, layout: PageLayout) {
-        guard self.page != page.id || tapped != page.tapped else { return }
+        guard self.page != page.id || ticked != page.ticked else { return }
         self.page = page.id
         self.layout = layout
-        tapped = page.tapped
+        ticked = page.ticked
         setNeedsDisplay()
     }
 
@@ -171,6 +197,6 @@ final class SheetView: UIView {
         guard let layout, let context = UIGraphicsGetCurrentContext() else { return }
         let zoom = bounds.width / PageLayout.width
         context.scaleBy(x: zoom, y: zoom)
-        layout.draw(tapped: tapped)
+        layout.draw(ticked: ticked)
     }
 }

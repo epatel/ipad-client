@@ -75,7 +75,7 @@ def main(ui_test):
             claude.server.stdin.close()
             claude.server.wait(10)
     about = answer[0]["text"]
-    assert "drawn on top of a page you showed. Ticked boxes: Yes, with everything." in about, about
+    assert "drawn on top of a page you showed. Ticked boxes: Yes, with everything, No." in about, about
     assert answer[1]["type"] == "image"
     if "--keep" not in sys.argv:
         for path in claude.saved:

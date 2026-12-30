@@ -29,7 +29,7 @@ struct DeskView: View {
     private var paper: some View {
         PaperView(
             page: notebook.current, layout: desk.layout(notebook.current),
-            onDraw: { desk.drew($0, on: $1) }, onTap: { desk.tap($0, on: $1) }
+            onDraw: { desk.drew($0, on: $1) }, onToggle: { desk.toggle($0, on: $1) }
         )
         .ignoresSafeArea(edges: .bottom)
         .overlay(alignment: .top) { newPage }

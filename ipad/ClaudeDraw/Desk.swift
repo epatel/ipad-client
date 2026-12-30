@@ -100,9 +100,9 @@ final class Desk: ObservableObject {
         }
     }
 
-    func tap(_ checkbox: Int, on id: UUID) {
+    func toggle(_ checkbox: Int, on id: UUID) {
         notebook.update(id) {
-            $0.tapped.formSymmetricDifference([checkbox])
+            $0.ticked.formSymmetricDifference([checkbox])
             $0.isSent = false
         }
     }

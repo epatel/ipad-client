@@ -62,8 +62,10 @@ know. Add optional fields rather than change the meaning of one.
 ## Pages and checkboxes
 
 - A page is 1000 units wide on every iPad and zoomed to fit. It is at least 1400 high.
-- A box is ticked by a finger tap on its row, or by ink in the box. Ink counts only if the stroke is
-  small, so that a line through the option or a circle around it is not a tick.
+- A finger ticks with a tap on the row of a checkbox. The Pencil ticks when it lands on the box, and
+  leaves no ink there. Next to the box it writes. A second touch right after the first is ignored, so
+  that a cross ticks too.
+- Ink never ticks a box. So the ticks in the picture and `ticked` always agree.
 - A page that is much taller than the screen is sent as the part around the marks. Otherwise the text
   would get too small to read.
 

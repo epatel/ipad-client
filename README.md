@@ -37,7 +37,7 @@ claude --dangerously-load-development-channels server:ipad
 Plain `claude` works too, but then Claude only sees a drawing when it is waiting for one, not each
 time you press Send. In this folder, `make start` does it for you.
 
-- The Pencil draws. Fingers scroll, zoom and tick checkboxes.
+- The Pencil draws. Fingers scroll and zoom. Both tick checkboxes.
 - Several Claude sessions can use the iPad at the same time. Each page belongs to one of them, and
   the name next to Send shows which. Tap it to send the page to another session.
 - Drawings from all projects are saved in `drawings/` in this folder.
