@@ -2,7 +2,13 @@ import SwiftUI
 
 struct DeskView: View {
     @ObservedObject var desk: Desk
+    @ObservedObject private var browser: Browser
     @State private var isRemovingAll = false
+
+    init(desk: Desk) {
+        self.desk = desk
+        browser = desk.browser
+    }
 
     private var notebook: Notebook { desk.notebook }
 
@@ -28,11 +34,14 @@ struct DeskView: View {
 
     private var paper: some View {
         PaperView(
-            page: notebook.current, layout: desk.layout(notebook.current),
+            page: notebook.current, layout: desk.layout(notebook.current), showsTools: !browser.isOpen,
             onDraw: { desk.drew($0, on: $1) }, onToggle: { desk.toggle($0, on: $1) }
         )
         .ignoresSafeArea(edges: .bottom)
-        .overlay(alignment: .top) { newPage }
+        .overlay(alignment: .top) { arrival }
+        .fullScreenCover(isPresented: $browser.isOpen) {
+            BrowserView(browser: browser) { desk.keepCapture($0) }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .topBarLeading) { pageButtons }
             ToolbarItem(placement: .principal) {
@@ -60,6 +69,15 @@ struct DeskView: View {
     }
 
     @ViewBuilder private var sendButtons: some View {
+        if notebook.current.notes != nil {
+            let isHidden = notebook.current.hidesNotes == true
+            Button(isHidden ? "Show Claude's marks" : "Hide Claude's marks", systemImage: isHidden ? "eye.slash" : "eye") {
+                desk.toggleNotes()
+            }
+        }
+        if browser.visit != nil {
+            Button("Web page", systemImage: "globe") { browser.isOpen = true }
+        }
         Menu {
             ForEach(desk.sessions.connected.sorted(), id: \.self) { name in
                 Button { desk.choose(name) } label: {
@@ -75,12 +93,14 @@ struct DeskView: View {
             .disabled(!desk.canSend)
     }
 
-    @ViewBuilder private var newPage: some View {
-        if desk.newPage != nil {
-            Button("New page from Claude", systemImage: "arrow.right.circle.fill") { desk.openNewPage() }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .padding(.top, 12)
+    @ViewBuilder private var arrival: some View {
+        if let arrival = desk.arrival {
+            Button(arrival == .web ? "Web page from Claude" : "New from Claude", systemImage: "arrow.right.circle.fill") {
+                desk.openArrival()
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .padding(.top, 12)
         }
     }
 }

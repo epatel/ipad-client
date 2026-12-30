@@ -17,7 +17,7 @@ struct PageLayout {
         case picture(UIImage, CGRect)
     }
 
-    static let width: CGFloat = 1000
+    nonisolated static let width: CGFloat = 1000
     /// Taller than any iPad screen at this width, so that there is no space outside the page.
     static let minHeight: CGFloat = 1400
     private static let margin: CGFloat = 60

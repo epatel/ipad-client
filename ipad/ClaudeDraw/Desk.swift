@@ -5,11 +5,14 @@ import PencilKit
 /// Connects the notebook with the Claude sessions.
 @MainActor
 final class Desk: ObservableObject {
+    enum Arrival: Equatable { case page(Page.ID), web }
+
     let notebook = Notebook()
+    let browser = Browser()
     let sessions = Sessions()
     @Published private(set) var isPaired: Bool
-    /// The latest page from Claude that came while the user was drawing.
-    @Published private(set) var newPage: Page.ID?
+    /// The latest thing from Claude that came while the user was drawing.
+    @Published private(set) var arrival: Arrival?
     @Published private var statuses: [String: String] = [:]
     private var key: Data?
     private var forwarding: AnyCancellable?
@@ -21,8 +24,10 @@ final class Desk: ObservableObject {
         key = Pairing.load()
         isPaired = key != nil
         // A view that watches the desk must also see changes in its parts.
-        forwarding = notebook.objectWillChange.merge(with: sessions.objectWillChange)
+        forwarding = notebook.objectWillChange
+            .merge(with: sessions.objectWillChange, browser.objectWillChange)
             .sink { [weak self] in self?.objectWillChange.send() }
+        browser.findMac = { [weak self] in self?.mac(behind: $0) }
         sessions.onMessage = { [weak self] in self?.received($1, from: $0) }
         sessions.onLost = { [weak self] in self?.lost($0) }
     }
@@ -30,12 +35,15 @@ final class Desk: ObservableObject {
     // MARK: Connection
 
     func wake() {
-        if let key { sessions.start(key: key) }
+        guard let key else { return }
+        sessions.start(key: key)
+        browser.connect()
     }
 
     func sleep() {
         notebook.save()
         sessions.stop()
+        browser.disconnect()
     }
 
     func pair(with url: URL) {
@@ -85,12 +93,37 @@ final class Desk: ObservableObject {
 
     func turn(to index: Int) {
         notebook.turn(to: index)
-        if notebook.current.id == newPage { newPage = nil }
+        if arrival == .page(notebook.current.id) { arrival = nil }
     }
 
-    func openNewPage() {
-        if let index = notebook.pages.firstIndex(where: { $0.id == newPage }) { notebook.turn(to: index) }
-        newPage = nil
+    func openArrival() {
+        switch arrival {
+        case .page(let id): open(id)
+        case .web: browser.isOpen = true
+        case nil: break
+        }
+        arrival = nil
+    }
+
+    private func open(_ id: Page.ID) {
+        if let index = notebook.pages.firstIndex(where: { $0.id == id }) { notebook.turn(to: index) }
+    }
+
+    func toggleNotes() {
+        notebook.update(notebook.current.id) { $0.hidesNotes = $0.hidesNotes != true }
+    }
+
+    func keepCapture(_ picture: Data) {
+        guard let visit = browser.visit else { return }
+        notebook.insert(Page(
+            content: .init(text: "", image: picture), session: visit.session,
+            capturedFrom: (browser.view.url ?? visit.url).absoluteString))
+        browser.isOpen = false
+    }
+
+    private func mac(behind visit: Browser.Visit) -> Tunnel.Target? {
+        guard let key, let mac = sessions.endpoint(of: visit.session) else { return nil }
+        return .init(mac: mac, key: key)
     }
 
     func drew(_ drawing: PKDrawing, on id: UUID) {
@@ -122,12 +155,15 @@ final class Desk: ObservableObject {
     private func message(_ kind: Outgoing.Kind, id: String) -> Outgoing {
         let page = notebook.current
         let layout = layout(page)
+        let area = PagePicture.area(of: page, layout: layout)
         return Outgoing(
             type: kind, id: id,
             image: PagePicture.data(of: page, layout: layout),
             page: notebook.index + 1,
-            onReply: page.content != nil,
-            ticked: layout.ticked(page)
+            onReply: page.content != nil && page.capturedFrom == nil,
+            ticked: layout.ticked(page),
+            pageID: page.id, top: area.minY, height: area.height,
+            capturedFrom: page.capturedFrom
         )
     }
 
@@ -137,10 +173,15 @@ final class Desk: ObservableObject {
         switch message {
         case .show(let id, let text, let image):
             let page = Page(id: id, content: .init(text: text, image: image), session: session)
-            if !notebook.add(page) { newPage = id }
-            notebook.save()  // the Mac forgets the page once it is confirmed
-            statuses[session] = nil
-            sessions.send(Outgoing(type: .shown, id: id.uuidString.lowercased()), to: session)
+            if !notebook.add(page) { arrival = .page(id) }
+            confirm(id, to: session)
+        case .draw(let id, let page, let marks, let replace):
+            let exists = notebook.pages.contains { $0.id == page }
+            if exists { draw(.init(id: id, marks: marks), on: page, replace: replace) }
+            confirm(id, to: session, missing: !exists)
+        case .browse(let id, let url, let ports):
+            browse(.init(url: url, ports: ports, session: session))
+            confirm(id, to: session)
         case .status(let text):
             statuses[session] = text
         case .received(let id):
@@ -149,6 +190,29 @@ final class Desk: ObservableObject {
         case .snapshot(let id):
             sessions.send(self.message(.snapshot, id: id), to: session)
         }
+    }
+
+    /// The Mac forgets a message once it is confirmed, so save first.
+    private func confirm(_ id: UUID, to session: String, missing: Bool = false) {
+        notebook.save()
+        statuses[session] = nil
+        sessions.send(
+            Outgoing(type: .shown, id: id.uuidString.lowercased(), missing: missing ? true : nil), to: session)
+    }
+
+    private func draw(_ note: Page.Note, on page: UUID, replace: Bool) {
+        notebook.update(page) {
+            let earlier = replace ? [] : ($0.notes ?? []).filter { $0.id != note.id }  // it can come twice
+            $0.notes = earlier + [note]
+            $0.hidesNotes = nil
+        }
+        guard notebook.current.id != page else { return }
+        if notebook.current.isUnsent { arrival = .page(page) } else { open(page) }
+    }
+
+    private func browse(_ visit: Browser.Visit) {
+        browser.open(visit)
+        if notebook.current.isUnsent { arrival = .web } else { browser.isOpen = true }
     }
 
     private func lost(_ session: String) {

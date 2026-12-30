@@ -5,12 +5,15 @@
 It has its own key, so it does not reach an iPad that is paired with this Mac.
 """
 
+import http.server
 import json
 import os
 import pathlib
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 import pairing
@@ -54,8 +57,60 @@ class Claude:
         about = result["content"][0]["text"]
         print(f"{tool}: {about}", flush=True)
         if "Saved as " in about:
-            self.saved.append(pathlib.Path(about.split("Saved as ")[1].removesuffix(".")))
+            self.saved.append(pathlib.Path(about.split("Saved as ")[1].split(". ")[0]))
         return result
+
+
+MARKS = [
+    {"type": "ellipse", "box": [40, 110, 400, 170]},
+    {"type": "arrow", "points": [[620, 300], [520, 220], [410, 150]]},
+    {"type": "text", "at": [560, 310], "text": "Good choice"},
+    {"type": "rectangle", "box": [180, 680, 820, 920]},
+]
+
+
+class WebPage(http.server.BaseHTTPRequestHandler):
+    """A web server that only local visitors reach. The simulator shares the network of the Mac,
+    so it listens on ::1 while the app asks for 127.0.0.1: then only the tunnel can reach it."""
+
+    visits = 0
+
+    def do_GET(self):
+        WebPage.visits += self.path == "/"
+        body = f"<body style='font: 40px sans-serif'><h1>Hello from the Mac</h1><p>Visit {self.visits}</p>".encode()
+        self.send_response(200)
+        self.send_header("Last-Modified", "Thu, 01 Jan 2026 00:00:00 GMT")  # invites the browser to keep a copy
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+def start_web_server():
+    class Server(http.server.ThreadingHTTPServer):
+        address_family = socket.AF_INET6
+
+    server = Server(("::1", 0), WebPage)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{server.server_address[1]}/"
+
+
+def converse(claude, web):
+    deadline = time.monotonic() + 60
+    while claude.call("get_drawing").get("isError"):  # until the app has started
+        assert time.monotonic() < deadline, "the app did not connect"
+        time.sleep(1)
+    about, picture = claude.call("wait_for_drawing", timeout_minutes=1.5)["content"]
+    expected = "drawn on top of a page you showed. Ticked boxes: Yes, with everything, No."
+    assert expected in about["text"] and picture["type"] == "image", about
+    assert "Drawn on page" in claude.call("draw_on_ipad", marks=MARKS)["content"][0]["text"]
+    claude.call("open_web_page", url=web)
+    about = claude.call("wait_for_drawing", timeout_minutes=1)["content"][0]["text"]
+    assert f"a capture of the web page {web}" in about, about
+    claude.call("open_web_page", url=web)
 
 
 def main(ui_test):
@@ -64,19 +119,12 @@ def main(ui_test):
         claude.call("show_on_ipad", text=PAGE)
         user = subprocess.Popen(ui_test, env=os.environ | {"TEST_RUNNER_CLAUDE_DRAW_KEY": KEY})
         try:
-            deadline = time.monotonic() + 60
-            while claude.call("get_drawing").get("isError"):  # until the app has started
-                assert time.monotonic() < deadline, "the app did not connect"
-                time.sleep(1)
-            answer = claude.call("wait_for_drawing", timeout_minutes=1.5)["content"]
+            converse(claude, start_web_server())
             passed = user.wait() == 0
         finally:
             user.terminate()
             claude.server.stdin.close()
             claude.server.wait(10)
-    about = answer[0]["text"]
-    assert "drawn on top of a page you showed. Ticked boxes: Yes, with everything, No." in about, about
-    assert answer[1]["type"] == "image"
     if "--keep" not in sys.argv:
         for path in claude.saved:
             path.unlink()

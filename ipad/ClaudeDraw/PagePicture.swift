@@ -7,6 +7,7 @@ enum PagePicture {
     private static let longSide: CGFloat = 2000  // pixels; Claude scales larger pictures down
     private static let maxScale: CGFloat = 1.6
     private static let maxPNG = 3 << 20  // bytes; photos get larger than this as PNG
+    private static let maxWhole = PageLayout.minHeight * 1.5  // a page up to this height is sent whole
     private static let context: CGFloat = 300  // shown above and below the marks on a tall page
 
     static func data(of page: Page, layout: PageLayout) -> Data {
@@ -23,6 +24,7 @@ enum PagePicture {
             renderer.cgContext.translateBy(x: -area.minX, y: -area.minY)
             layout.draw(ticked: page.ticked)
             ink(page.drawing, area: area, scale: scale).draw(in: area)
+            page.visibleMarks.forEach { $0.draw() }
         }
         if let png = image.pngData(), png.count <= maxPNG { return png }
         return image.jpegData(compressionQuality: 0.85) ?? Data()
@@ -33,7 +35,7 @@ enum PagePicture {
         let ink = page.drawing.strokes.isEmpty ? CGRect.null : page.drawing.bounds
         let height = max(layout.height, ink.isNull ? 0 : ink.maxY + 20)
         let whole = CGRect(x: 0, y: 0, width: PageLayout.width, height: height)
-        guard height > PageLayout.minHeight else { return whole }
+        guard height > maxWhole else { return whole }
         let marks = page.ticked.reduce(ink) { $0.union(layout.checkboxes[$1].row) }
         guard !marks.isNull else { return whole }
         let top = max(0, marks.minY - context)

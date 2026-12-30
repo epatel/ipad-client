@@ -3,13 +3,18 @@ import Foundation
 /// What the Mac sends. The Mac side is mac/connection.py.
 enum Incoming: Equatable {
     case show(id: UUID, text: String, image: Data?)
+    case draw(id: UUID, page: UUID, marks: [Mark], replace: Bool)
+    case browse(id: UUID, url: URL, ports: [Int])
     case status(String)
     case received(id: UUID)
     case snapshot(id: String)
 }
 
 extension Incoming: Decodable {
-    private enum Keys: CodingKey { case type, id, text, image }
+    private enum Keys: String, CodingKey {
+        case type, id, text, image, marks, replace, url, ports
+        case page = "page_id"
+    }
 
     init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: Keys.self)
@@ -19,6 +24,19 @@ extension Incoming: Decodable {
                 id: try fields.decode(UUID.self, forKey: .id),
                 text: try fields.decode(String.self, forKey: .text),
                 image: try fields.decodeIfPresent(Data.self, forKey: .image)
+            )
+        case "draw":
+            self = .draw(
+                id: try fields.decode(UUID.self, forKey: .id),
+                page: try fields.decode(UUID.self, forKey: .page),
+                marks: try fields.decode([Mark].self, forKey: .marks),
+                replace: try fields.decode(Bool.self, forKey: .replace)
+            )
+        case "browse":
+            self = .browse(
+                id: try fields.decode(UUID.self, forKey: .id),
+                url: try fields.decode(URL.self, forKey: .url),
+                ports: try fields.decode([Int].self, forKey: .ports)
             )
         case "status":
             self = .status(try fields.decode(String.self, forKey: .text))
@@ -35,17 +53,26 @@ extension Incoming: Decodable {
 
 /// What the app sends. Absent values are left out of the JSON.
 struct Outgoing: Encodable {
-    enum Kind: String, Encodable { case shown, drawing, snapshot }
+    enum Kind: String, Encodable { case hello, tunnel, shown, drawing, snapshot }
 
     let type: Kind
-    let id: String
+    var id: String?
+    var port: Int?
+    var missing: Bool?
     var image: Data?
     var page: Int?
     var onReply: Bool?
     var ticked: [String]?
+    var pageID: UUID?
+    /// The part of the page in the picture.
+    var top: Double?
+    var height: Double?
+    var capturedFrom: String?
 
     enum CodingKeys: String, CodingKey {
-        case type, id, image, page, ticked
+        case type, id, port, missing, image, page, ticked, top, height
+        case pageID = "page_id"
+        case capturedFrom = "captured_from"
         case onReply = "on_reply"
     }
 }

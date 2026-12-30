@@ -31,6 +31,10 @@ final class Sessions: ObservableObject {
         links[name]?.send(message)
     }
 
+    func endpoint(of name: String) -> NWEndpoint? {
+        links[name]?.endpoint
+    }
+
     private func found(_ results: Set<NWBrowser.Result>, key: Data) {
         var endpoints: [String: NWEndpoint] = [:]
         for result in results {

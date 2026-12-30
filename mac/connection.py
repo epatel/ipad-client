@@ -28,6 +28,10 @@ class Drawing:
     page: int
     on_reply: bool
     ticked: list | None = None  # labels of the ticked boxes; None if the page has no boxes
+    page_id: str = ""
+    top: float = 0  # the part of the page that the picture shows, in units of 1/1000 page width
+    height: float = 0
+    captured_from: str | None = None  # address, if the page is a capture of a web page
 
 
 async def read_message(reader):
@@ -49,7 +53,18 @@ def save(message):
     DRAWINGS.mkdir(exist_ok=True)
     path = DRAWINGS / f"{name}.{kind}"
     path.write_bytes(image)
-    return Drawing(path, message["page"], message["on_reply"], message.get("ticked"))
+    return Drawing(
+        path, message["page"], message["on_reply"], message.get("ticked"),
+        message["page_id"], message["top"], message["height"], message.get("captured_from"),
+    )
+
+
+async def copy(reader, writer):
+    while data := await reader.read(1 << 16):
+        writer.write(data)
+        await writer.drain()
+    if writer.can_write_eof():
+        writer.write_eof()
 
 
 def keep_alive(writer):
@@ -68,7 +83,9 @@ class Ipad:
         self.drawings = asyncio.Queue()
         self.waiters = 0
         self.apps = set()  # a writer for each connected app
-        self.outbox = collections.OrderedDict()  # id: page that no app has confirmed
+        self.outbox = collections.OrderedDict()  # id: message that no app has confirmed
+        self.looked_at = None  # the drawing that Claude saw last
+        self.web_ports = set()  # ports on this Mac that the app may reach
         self.confirmations = {}  # id: future
         self.snapshots = {}  # id: future
         self.server = None
@@ -90,23 +107,45 @@ class Ipad:
 
     async def _serve(self, reader, writer):
         keep_alive(writer)
-        self.apps.add(writer)
         try:
-            for page in list(self.outbox.values()):
-                writer.write(frame(page))
-            while True:
-                await self._received(await read_message(reader), writer)
+            hello = await read_message(reader)
+            if hello["type"] == "tunnel":
+                await self._tunnel(hello["port"], reader, writer)
+            else:
+                await self._talk(reader, writer)
         except (OSError, EOFError):
             pass  # the app went away
         finally:
-            self.apps.discard(writer)
             writer.close()
+
+    async def _talk(self, reader, writer):
+        self.apps.add(writer)
+        try:
+            for message in list(self.outbox.values()):
+                writer.write(frame(message))
+            while True:
+                await self._received(await read_message(reader), writer)
+        finally:
+            self.apps.discard(writer)
+
+    async def _tunnel(self, port, reader, writer):
+        """Connect the app's web view to a web server on this Mac, which may accept only local visitors."""
+        if port not in self.web_ports:
+            return
+        web_reader, web_writer = await asyncio.open_connection("localhost", port)
+        upload = asyncio.create_task(copy(reader, web_writer))
+        try:
+            await copy(web_reader, writer)
+        finally:
+            upload.cancel()
+            await asyncio.gather(upload, return_exceptions=True)
+            web_writer.close()
 
     async def _received(self, message, writer):
         match message["type"]:
             case "shown":
                 self.outbox.pop(message["id"], None)
-                self._resolve(self.confirmations, message["id"], True)
+                self._resolve(self.confirmations, message["id"], message)
             case "snapshot":
                 self._resolve(self.snapshots, message["id"], save(message))
             case "drawing":
@@ -139,19 +178,33 @@ class Ipad:
         finally:
             del futures[message["id"]]
 
+    async def _deliver(self, message):
+        """Return the app's confirmation, or None if the message has to wait for the app to connect."""
+        message["id"] = str(uuid.uuid4())
+        self.outbox[message["id"]] = message
+        return await self._ask(self.confirmations, message)
+
     async def show(self, text, image):
-        """Send a page. Return False if it has to wait for the app to connect."""
-        page = {"type": "show", "id": str(uuid.uuid4()), "text": text}
+        page = {"type": "show", "text": text}
         if image:
             page["image"] = base64.b64encode(image).decode()
-        self.outbox[page["id"]] = page
-        return bool(await self._ask(self.confirmations, page))
+        return await self._deliver(page)
+
+    async def draw(self, page_id, marks, replace):
+        return await self._deliver({"type": "draw", "page_id": page_id, "marks": marks, "replace": replace})
+
+    async def browse(self, url, ports):
+        """Open a web page. The app reaches the ports through its connection to this server."""
+        self.web_ports.update(ports)
+        return await self._deliver({"type": "browse", "url": url, "ports": sorted(ports)})
 
     async def snapshot(self):
         """Return the page on screen as a Drawing, or None if no app answers."""
         if not self.is_connected:
             return None
-        return await self._ask(self.snapshots, {"type": "snapshot", "id": str(uuid.uuid4())})
+        drawing = await self._ask(self.snapshots, {"type": "snapshot", "id": str(uuid.uuid4())})
+        self.looked_at = drawing or self.looked_at
+        return drawing
 
     async def wait_for_drawing(self, timeout):
         """Return the next sent drawing, or None on timeout."""
@@ -165,5 +218,6 @@ class Ipad:
             return None
         finally:
             self.waiters -= 1
+        self.looked_at = drawing
         self._broadcast({"type": "status", "text": "Claude is looking"})
         return drawing

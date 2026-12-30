@@ -98,6 +98,33 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(Frame.size(frame.prefix(Frame.header)), frame.count - Frame.header)
     }
 
+    func testMarksFromClaude() throws {
+        let id = UUID()
+        let json = Data("""
+        {"type":"draw","id":"\(id.uuidString)","page_id":"\(id.uuidString)","replace":false,"marks":[
+        {"kind":"arrow","points":[[100,100],[300,300]]},{"kind":"text","points":[[10,20]],"text":"here"}]}
+        """.utf8)
+        let marks = [
+            Mark(kind: .arrow, points: [CGPoint(x: 100, y: 100), CGPoint(x: 300, y: 300)]),
+            Mark(kind: .text, points: [CGPoint(x: 10, y: 20)], text: "here"),
+        ]
+        XCTAssertEqual(
+            try JSONDecoder().decode(Incoming.self, from: json), .draw(id: id, page: id, marks: marks, replace: false))
+
+        var page = Page()
+        let layout = PageLayout(nil)
+        let blank = PagePicture.data(of: page, layout: layout)
+        page.notes = [.init(id: id, marks: marks)]
+        XCTAssertNotEqual(PagePicture.data(of: page, layout: layout), blank)
+        page.hidesNotes = true
+        XCTAssertEqual(PagePicture.data(of: page, layout: layout), blank)
+        XCTAssertFalse(page.isUnsent, "marks from Claude are not something to send")
+    }
+
+    func testCaptureCanBeSentWithoutInk() {
+        XCTAssertTrue(Page(content: .init(text: ""), capturedFrom: "https://example.com").isUnsent)
+    }
+
     func testPairingLink() throws {
         let text = String(repeating: "_-8A", count: 10) + "AAA"  // 32 bytes in URL-safe base64
         let url = try XCTUnwrap(URL(string: "claude-draw://pair?key=\(text)"))

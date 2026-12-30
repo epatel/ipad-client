@@ -40,7 +40,7 @@ pair:
 test: test_mac test_app
 
 test_mac:
-	cd mac && uv run --quiet --no-project --python 3.13 python -m unittest
+	cd mac && uv run --quiet --no-project --python 3.13 --with 'pydantic>=2' python -m unittest
 
 test_app:
 	$(TEST_APP) -only-testing:Tests

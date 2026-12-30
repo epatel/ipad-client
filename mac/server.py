@@ -12,6 +12,7 @@ with --dangerously-load-development-channels server:ipad
 import asyncio
 import os
 import pathlib
+import urllib.parse
 
 from mcp.server.fastmcp import FastMCP, Image
 from mcp.server.fastmcp.exceptions import ToolError
@@ -20,9 +21,11 @@ from mcp.shared.message import SessionMessage
 from mcp.types import JSONRPCMessage, JSONRPCNotification
 
 import bonjour
+import marks as drawn
 from connection import Ipad
 
 MAX_PICTURE = 30 << 20
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 PICTURE_STARTS = (b"\x89PNG", b"\xff\xd8\xff")  # PNG, JPEG
 NOT_CONNECTED = (
     "The iPad is not connected. Ask the user to open the ClaudeDraw app on it. "
@@ -41,6 +44,8 @@ mcp = FastMCP(
         "Writing by hand is slow, so when you need an answer, offer checkboxes they can tick "
         "instead of asking them to write. Ask one thing at a time. When a picture says it better, "
         "such as a preview or a diagram, show that and let them mark changes on it. "
+        "To answer right where they drew, use draw_on_ipad. To look at a web page or an app you are "
+        "building together, use open_web_page: they navigate, capture what they see and draw on it. "
         "Read marks as edits: a circle or tick picks, a cross-out removes, an arrow moves. If you are not "
         "sure what a mark or word says, show how you read it and ask, above all before doing "
         "something that is hard to undo. Keep long details for the terminal."
@@ -79,11 +84,16 @@ def read_picture(path):
 
 def describe(drawing):
     about = f"Page {drawing.page}"
-    if drawing.on_reply:
+    if drawing.captured_from:
+        about += f", a capture of the web page {drawing.captured_from}"
+    elif drawing.on_reply:
         about += ", drawn on top of a page you showed"
     if drawing.ticked is not None:
         about += f". Ticked boxes: {', '.join(drawing.ticked) or 'none'}"
-    return f"{about}. Saved as {drawing.path}."
+    return (
+        f"{about}. Saved as {drawing.path}. "
+        f"For draw_on_ipad, this picture is 1000 wide and {drawing.height:.0f} high."
+    )
 
 
 @mcp.tool()
@@ -110,6 +120,58 @@ async def show_on_ipad(text: str = "", image_path: str = "") -> str:
     if await ipad.show(text, image):
         return "Shown on the iPad."
     return f"Not shown yet: it will appear when the iPad connects. {NOT_CONNECTED}"
+
+
+@mcp.tool()
+async def draw_on_ipad(marks: list[drawn.Mark], replace: bool = False) -> str:
+    """Draw on the page of the user that you saw last, on top of their ink and in your own color.
+
+    Use it to answer in place: point at something, circle it, correct it, complete a sketch,
+    or write a short note next to it. For a longer answer, use show_on_ipad.
+
+    Coordinates are parts of the picture you got from wait_for_drawing or get_drawing:
+    x goes from 0 at the left to 1000 at the right, and y uses the same scale, from 0 at the
+    top. The text with the picture says how high it is. Text is about 30 high per line, and a
+    character about 12 wide. Put text where the page is empty. To check the result, call get_drawing.
+
+    Args:
+        marks: What to draw.
+        replace: First remove everything that you drew on this page before.
+    """
+    page = ipad.looked_at
+    if not page:
+        raise ToolError("Look at a page first, with wait_for_drawing or get_drawing.")
+    answer = await ipad.draw(page.page_id, [drawn.for_app(mark, page.top) for mark in marks], replace)
+    if not answer:
+        return f"Not drawn yet: it will appear when the iPad connects. {NOT_CONNECTED}"
+    if answer.get("missing"):
+        raise ToolError("The user has deleted that page.")
+    return f"Drawn on page {page.page}."
+
+
+@mcp.tool()
+async def open_web_page(url: str, other_ports: list[int] = []) -> str:
+    """Open a web page on the user's iPad, where they navigate it with a finger.
+
+    With the Capture button they turn what they see into a page to draw on, and send it to
+    you: call wait_for_drawing for it. A server on this computer works too, with its usual
+    address such as http://localhost:3000, also if it accepts only local visitors.
+
+    Args:
+        url: An http or https address.
+        other_ports: More ports on this computer that the page uses, such as the one of its API.
+    """
+    address = urllib.parse.urlsplit(url)
+    if address.scheme not in ("http", "https") or not address.hostname:
+        raise ToolError("Give a full address that starts with http:// or https://")
+    ports = set(other_ports)
+    if address.hostname in LOCAL_HOSTS:
+        ports.add(address.port or {"http": 80, "https": 443}[address.scheme])
+    if any(port < 1024 for port in ports):
+        raise ToolError("The iPad can only use ports from 1024 on this computer.")
+    if await ipad.browse(url, ports):
+        return "Sent to the iPad. If the user is drawing, they open it when they are ready."
+    return f"Not opened yet: it will open when the iPad connects. {NOT_CONNECTED}"
 
 
 @mcp.tool(structured_output=False)

@@ -1,10 +1,11 @@
 import PencilKit
 import SwiftUI
 
-/// The page on screen: Claude's text and pictures, with the ink on top.
+/// The page on screen: Claude's text and pictures, then the ink, and Claude's marks on top.
 struct PaperView: UIViewRepresentable {
     let page: Page
     let layout: PageLayout
+    let showsTools: Bool
     let onDraw: (PKDrawing, UUID) -> Void
     let onToggle: (Int, UUID) -> Void
 
@@ -19,8 +20,10 @@ struct PaperView: UIViewRepresentable {
 
     func updateUIView(_ canvas: PaperCanvas, context: Context) {
         context.coordinator.view = self
+        canvas.showTools(showsTools)
         let isOtherPage = canvas.sheet.page != page.id
         canvas.sheet.show(page, layout: layout)
+        canvas.notes.show(page.visibleMarks)
         guard isOtherPage else { return }
         canvas.drawing = page.drawing
         canvas.undoManager?.removeAllActions()
@@ -43,11 +46,11 @@ struct PaperView: UIViewRepresentable {
         }
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
-            (scrollView as? PaperCanvas)?.placeSheet()
+            (scrollView as? PaperCanvas)?.placeLayers()
         }
 
         func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
-            (scrollView as? PaperCanvas)?.sheet.sharpen()
+            (scrollView as? PaperCanvas)?.sharpen()
         }
 
         /// A finger ticks with a short tap on the whole row, because a longer touch may be a palm.
@@ -103,6 +106,7 @@ struct PaperView: UIViewRepresentable {
 
 final class PaperCanvas: PKCanvasView {
     let sheet = SheetView()
+    let notes = NotesView()
     private let tools = PKToolPicker()
     private let undo = UndoManager()  // its own, so that it can be emptied for each page
     private var fittedWidth: CGFloat = 0
@@ -119,6 +123,7 @@ final class PaperCanvas: PKCanvasView {
         accessibilityIdentifier = "paper"
         contentInset.bottom = 120  // room to scroll the end of the page above the tools
         insertSubview(sheet, at: 0)
+        addSubview(notes)
     }
 
     @available(*, unavailable)
@@ -134,6 +139,12 @@ final class PaperCanvas: PKCanvasView {
         becomeFirstResponder()
     }
 
+    /// The tools float above everything, also above a web page that covers the canvas.
+    func showTools(_ isShown: Bool) {
+        guard window != nil, isShown != isFirstResponder else { return }
+        if isShown { becomeFirstResponder() } else { resignFirstResponder() }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         if bounds.width != fittedWidth { fitWidth() }
@@ -146,45 +157,37 @@ final class PaperCanvas: PKCanvasView {
         minimumZoomScale = fit
         maximumZoomScale = fit * 4
         zoomScale = fit
-        placeSheet()
-        sheet.sharpen()
+        placeLayers()
+        sharpen()
     }
 
-    /// PencilKit zooms the ink. The sheet below it must follow.
-    func placeSheet() {
+    func sharpen() {
+        sheet.sharpen()
+        notes.sharpen()
+    }
+
+    /// PencilKit zooms the ink. The layers below and above it must follow.
+    func placeLayers() {
         let size = CGSize(width: PageLayout.width * zoomScale, height: sheet.pageHeight * zoomScale)
         contentSize = size
         sheet.frame = CGRect(origin: .zero, size: size)
+        notes.frame = sheet.frame
         sendSubviewToBack(sheet)
+        bringSubviewToFront(notes)
     }
 }
 
-/// Draws what is under the ink.
-final class SheetView: UIView {
+/// Something drawn in page units that zooms with the page.
+class PageLayer: UIView {
     private static let maxPixels: CGFloat = 6000  // in height, to limit the memory when zoomed in
-
-    private(set) var page: UUID?
-    private var ticked: Set<Int> = []
-    private var layout: PageLayout?
-
-    var pageHeight: CGFloat { layout?.height ?? PageLayout.minHeight }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = .white
         isUserInteractionEnabled = false
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
-
-    func show(_ page: Page, layout: PageLayout) {
-        guard self.page != page.id || ticked != page.ticked else { return }
-        self.page = page.id
-        self.layout = layout
-        ticked = page.ticked
-        setNeedsDisplay()
-    }
 
     /// Draws again at the current zoom. During a zoom the old picture is stretched, which is faster.
     func sharpen() {
@@ -194,9 +197,49 @@ final class SheetView: UIView {
     }
 
     override func draw(_ rect: CGRect) {
-        guard let layout, let context = UIGraphicsGetCurrentContext() else { return }
         let zoom = bounds.width / PageLayout.width
-        context.scaleBy(x: zoom, y: zoom)
-        layout.draw(ticked: ticked)
+        UIGraphicsGetCurrentContext()?.scaleBy(x: zoom, y: zoom)
+        drawPage()
+    }
+
+    func drawPage() {}
+}
+
+/// What is under the ink.
+final class SheetView: PageLayer {
+    private(set) var page: UUID?
+    private var ticked: Set<Int> = []
+    private var layout: PageLayout?
+
+    var pageHeight: CGFloat { layout?.height ?? PageLayout.minHeight }
+
+    func show(_ page: Page, layout: PageLayout) {
+        guard self.page != page.id || ticked != page.ticked else { return }
+        self.page = page.id
+        self.layout = layout
+        ticked = page.ticked
+        backgroundColor = .white
+        setNeedsDisplay()
+    }
+
+    override func drawPage() {
+        layout?.draw(ticked: ticked)
+    }
+}
+
+/// What Claude drew on top of the ink.
+final class NotesView: PageLayer {
+    private var marks: [Mark] = []
+
+    func show(_ marks: [Mark]) {
+        isHidden = marks.isEmpty  // a hidden view takes no memory for its picture
+        backgroundColor = .clear
+        guard self.marks != marks else { return }
+        self.marks = marks
+        sharpen()
+    }
+
+    override func drawPage() {
+        marks.forEach { $0.draw() }
     }
 }

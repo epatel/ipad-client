@@ -7,6 +7,8 @@ How to test the iPad app without a person holding the Pencil, and what only a pe
 - `make e2e` starts the real server. `mac/e2e.py` plays Claude Code, and the UI test in
   `ipad/UITests/` plays the user: it ticks a box, draws a line and presses Send. The test has its own
   key, so it never reaches an iPad that is paired with this Mac.
+- The simulator shares the network of the Mac, so `localhost` there is the Mac itself. To test the
+  tunnel anyway, the web server of the test listens on `::1` and the app asks for `127.0.0.1`.
 - Another simulator: `make test_app SIMULATOR="iPad Air 13-inch (M3)"`.
 - A finger draws in the simulator, because it has no Pencil. On an iPad only the Pencil draws.
 - A UI test draws with `coordinate.press(forDuration: 0.05, thenDragTo:)`, and zooms with

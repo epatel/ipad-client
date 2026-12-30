@@ -8,6 +8,13 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Finds Claude Code on your Mac, to send it your drawings.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

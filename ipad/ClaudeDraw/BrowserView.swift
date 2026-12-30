@@ -1,0 +1,61 @@
+import SwiftUI
+import WebKit
+
+/// The web page with a Capture button.
+struct BrowserView: View {
+    @ObservedObject var browser: Browser
+    let onCapture: (Data) -> Void
+
+    var body: some View {
+        NavigationStack {
+            WebView(view: browser.view)
+                .ignoresSafeArea(edges: .bottom)
+                .overlay(alignment: .top) { problem }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItemGroup(placement: .topBarLeading) { navigation }
+                    ToolbarItem(placement: .principal) {
+                        Text(browser.view.url?.absoluteString ?? "").font(.callout).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Capture") {
+                            Task {
+                                if let picture = await browser.capture() { onCapture(picture) }
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+        }
+    }
+
+    @ViewBuilder private var problem: some View {
+        if let problem = browser.problem {
+            Label("Could not load the page: \(problem)", systemImage: "exclamationmark.triangle")
+                .padding()
+                .background(.yellow.opacity(0.9), in: RoundedRectangle(cornerRadius: 10))
+                .padding()
+        }
+    }
+
+    @ViewBuilder private var navigation: some View {
+        Button("Close") { browser.isOpen = false }
+        Button("Back", systemImage: "chevron.left") { browser.view.goBack() }
+            .disabled(!browser.view.canGoBack)
+        Button("Forward", systemImage: "chevron.right") { browser.view.goForward() }
+            .disabled(!browser.view.canGoForward)
+        if browser.view.isLoading {
+            Button("Stop", systemImage: "xmark") { browser.view.stopLoading() }
+        } else {
+            Button("Reload", systemImage: "arrow.clockwise") { browser.reload() }
+        }
+    }
+}
+
+private struct WebView: UIViewRepresentable {
+    let view: WKWebView
+
+    func makeUIView(context: Context) -> WKWebView { view }
+    func updateUIView(_ view: WKWebView, context: Context) {}
+}

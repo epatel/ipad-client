@@ -12,12 +12,16 @@ flowchart LR
 
 ## Parts
 
-- `mac/server.py`: the MCP tools `show_on_ipad`, `wait_for_drawing` and `get_drawing`.
+- `mac/server.py`: the MCP tools `show_on_ipad`, `draw_on_ipad`, `open_web_page`,
+  `wait_for_drawing` and `get_drawing`.
 - `mac/connection.py`: accepts the app, queues drawings, and keeps pages until the app confirms them.
+- `mac/marks.py`: what Claude can draw, and its place on the page. `Mark.swift` draws it.
 - `mac/bonjour.py`: advertises the server through macOS itself, so nothing stays behind after a crash.
 - `mac/pairing.py`: the shared key and TLS. `mac/pair.py` shows the key as a QR code.
 - `ipad/ClaudeDraw/Desk.swift`: connects the pages (`Notebook`) with the sessions (`Sessions`, one
   `Link` each).
+- `ipad/ClaudeDraw/Browser.swift`: the web page that Claude opened. `Tunnel.swift` connects it to web
+  servers on the Mac.
 - `ipad/ClaudeDraw/PageLayout.swift`: places Claude's text, checkboxes and picture on a page.
   `PaperView.swift` shows the page, and `PagePicture.swift` makes the picture for Claude. Both use
   `PageLayout.draw`, so the user and Claude see the same.
@@ -48,9 +52,13 @@ Each message is JSON after its length in 4 bytes, highest first. `image` is base
 
 | Direction | `type` | Other fields |
 |---|---|---|
+| iPad to Mac | `hello` | the first message. The Mac then sends what is in its outbox |
+| iPad to Mac | `tunnel` | `port`: also a first message. After it the connection carries plain bytes to that port |
 | Mac to iPad | `show` | `id`, `text`, `image` (optional): a new page |
-| iPad to Mac | `shown` | `id` of the page. The Mac then forgets it |
-| iPad to Mac | `drawing` | `id`, `image` (PNG, or JPEG when that is much smaller), `page`, `on_reply` (drawn on a page from Claude), `ticked` (labels of ticked boxes, absent if the page has none) |
+| Mac to iPad | `draw` | `id`, `page_id`, `replace`, `marks` (each with `kind`, `points` in page units, and `text`) |
+| Mac to iPad | `browse` | `id`, `url`, `ports` (on the Mac, to make available through tunnels) |
+| iPad to Mac | `shown` | `id` of a `show`, `draw` or `browse`, and `missing` if the page is deleted. The Mac then forgets it |
+| iPad to Mac | `drawing` | `id`, `image` (PNG, or JPEG when that is much smaller), `page`, `on_reply` (drawn on a page from Claude), `ticked` (labels of ticked boxes, absent if the page has none), `page_id`, `top` and `height` (the part of the page in the picture), `captured_from` (address, for a capture of a web page) |
 | Mac to iPad | `received` | `id` of the drawing |
 | Mac to iPad | `snapshot` | `id`: asks for the page on screen |
 | iPad to Mac | `snapshot` | same fields as `drawing`, with the `id` of the request |
@@ -69,6 +77,26 @@ know. Add optional fields rather than change the meaning of one.
 - A page that is much taller than the screen is sent as the part around the marks. Otherwise the text
   would get too small to read.
 
+## Marks from Claude
+
+Claude gives coordinates in units of 1/1000 of the picture's width, not in pixels, because its picture
+can be scaled down on the way. The server adds `top` of the picture that Claude saw last
+(`Ipad.looked_at`), and marks always go to that page, even if the user has turned to another one.
+Marks are kept apart from the user's ink: the user can hide them but not erase them.
+
+## Web pages
+
+A server that is being developed often accepts only visitors from its own computer. So for a
+`localhost` address the app listens on the same port of the iPad's own loopback address, and sends
+each connection through the encrypted link. The web page keeps its usual address. The Mac connects
+only to ports that Claude opened with `open_web_page`, and nothing new is open to the network.
+
+A tunnel keeps its port as long as the web page needs it. Do not make a new one for a port before the
+old one is gone: it fails without an error, and the web view then keeps showing the old page.
+
+The app clears the browser's saved copies each time Claude opens a page. Otherwise the user would see
+the old version after a change, because simple web servers send no rule about how long a copy is good.
+
 ## How a drawing reaches Claude
 
 - If `wait_for_drawing` is waiting, it returns the drawing.
@@ -81,6 +109,7 @@ know. Add optional fields rather than change the meaning of one.
 - iPadOS suspends the app in the background, so a lost connection is normal. Pages wait in the Mac's
   outbox. A drawing that was not confirmed can be sent again.
 - A page can arrive twice. The app recognises it by `id`.
-- A page from Claude does not take the screen while there is unsent ink. A button offers it.
+- A page, marks or a web page from Claude do not take the screen while there is unsent ink. A button
+  offers them.
 - A page from Claude is never sent to another session unless the user picks that session.
 - Pages are saved on the iPad, and every received drawing in `drawings/`, which is not in git.

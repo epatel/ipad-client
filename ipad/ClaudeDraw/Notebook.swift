@@ -35,9 +35,14 @@ final class Notebook: ObservableObject {
     }
 
     func addPaper() {
-        pages.append(Page(session: current.session))
+        insert(Page(session: current.session))
+    }
+
+    /// A page that the user made, which belongs on screen at once.
+    func insert(_ page: Page) {
+        pages.append(page)
         index = pages.count - 1
-        changed(current.id)
+        changed(page.id)
     }
 
     /// Adds a page from Claude. It never takes the place of ink that was not sent:

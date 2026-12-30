@@ -25,9 +25,22 @@ final class ConversationTest: XCTestCase {
         at(200, 700).press(forDuration: 0.05, thenDragTo: at(800, 900))
         keep("before Send")
         app.buttons["Send"].tap()
-        let looking = NSPredicate(format: "label == 'Claude is looking'")
-        wait(for: [expectation(for: looking, evaluatedWith: status)], timeout: 10)
-        keep("after Send")
+
+        // Now Claude draws on the page, and opens a web page.
+        let hello = app.webViews.staticTexts["Hello from the Mac"]
+        XCTAssertTrue(hello.waitForExistence(timeout: 15))
+        keep("web page")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Hide Claude's marks"].waitForExistence(timeout: 5))
+        keep("marks from Claude")
+        app.buttons["Web page"].tap()
+        XCTAssertTrue(hello.waitForExistence(timeout: 5))
+        app.buttons["Capture"].tap()
+        XCTAssertTrue(app.buttons["Send"].waitForExistence(timeout: 5))
+        keep("capture")
+        app.buttons["Send"].tap()
+        // Claude opens the page again, which has changed.
+        XCTAssertTrue(app.webViews.staticTexts["Visit 2"].waitForExistence(timeout: 15))
     }
 
     private func keep(_ name: String) {

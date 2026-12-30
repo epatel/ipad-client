@@ -8,6 +8,11 @@ struct Page: Codable, Identifiable {
         var image: Data?
     }
 
+    struct Note: Codable, Identifiable {
+        let id: UUID
+        let marks: [Mark]
+    }
+
     var id = UUID()
     var created = Date()
     var content: Content?
@@ -17,13 +22,20 @@ struct Page: Codable, Identifiable {
     /// Positions of the ticked checkboxes.
     var ticked: Set<Int> = []
     var isSent = false
+    /// What Claude drew: the id of its message, and the marks.
+    var notes: [Note]?
+    var hidesNotes: Bool?
+    /// The address, if this is a capture of a web page.
+    var capturedFrom: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, created, content, session, drawing, isSent
+        case id, created, content, session, drawing, isSent, notes, hidesNotes, capturedFrom
         case ticked = "tapped"  // its name in pages that are saved already
     }
 
     var hasMarks: Bool { !drawing.strokes.isEmpty || !ticked.isEmpty }
-    var isUnsent: Bool { hasMarks && !isSent }
-    var isUntouchedPaper: Bool { content == nil && !hasMarks }
+    /// A capture can be sent as it is.
+    var isUnsent: Bool { (hasMarks || capturedFrom != nil) && !isSent }
+    var visibleMarks: [Mark] { hidesNotes == true ? [] : (notes ?? []).flatMap(\.marks) }
+    var isUntouchedPaper: Bool { content == nil && !hasMarks && notes == nil }
 }

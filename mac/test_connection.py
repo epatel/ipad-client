@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 import connection
+import marks
 import pairing
 
 logging.disable()  # a refused connection is logged
@@ -44,13 +45,15 @@ class ConnectionTest(unittest.IsolatedAsyncioTestCase):
         self.port = await self.ipad.listen()
         self.addAsyncCleanup(self.ipad.close)
 
-    async def connect(self, key=KEY):
+    async def connect(self, key=KEY, hello=None):
         reader, writer = await asyncio.open_connection("127.0.0.1", self.port, ssl=app_tls(key))
         self.addCleanup(writer.close)
+        writer.write(connection.frame(hello or {"type": "hello"}))
         return reader, writer
 
     def send_drawing(self, writer, **extra):
-        message = {"type": "drawing", "id": "d1", "page": 2, "on_reply": True}
+        message = {"type": "drawing", "id": "d1", "page": 2, "on_reply": True,
+                   "page_id": "p1", "top": 100, "height": 1400}
         message["image"] = base64.b64encode(PNG).decode()
         writer.write(connection.frame(message | extra))
 
@@ -99,6 +102,33 @@ class ConnectionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.unclaimed), 1)
         self.assertEqual(await self.ipad.wait_for_drawing(0), self.unclaimed[0])
         self.assertIsNone(await self.ipad.wait_for_drawing(0))
+
+    async def test_marks_go_to_the_page_as_it_was_seen(self):
+        mark = marks.Path(type="arrow", points=[[1, 2], [3, 4]])
+        self.assertEqual(marks.for_app(mark, 100), {"kind": "arrow", "points": [[1, 102], [3, 104]]})
+        reader, writer = await self.connect()
+        self.send_drawing(writer)
+        await self.read(reader)
+        await self.read(reader)
+        await self.ipad.wait_for_drawing(1)
+        self.assertEqual((self.ipad.looked_at.page_id, self.ipad.looked_at.top), ("p1", 100))
+
+    async def test_tunnel_reaches_only_opened_ports(self):
+        async def web(reader, writer):
+            writer.write(b"you said " + await reader.readline())
+            writer.close()
+
+        server = await asyncio.start_server(web, "127.0.0.1", 0)
+        self.addCleanup(server.close)
+        port = server.sockets[0].getsockname()[1]
+        reader, _ = await self.connect(hello={"type": "tunnel", "port": port})
+        self.assertEqual(await asyncio.wait_for(reader.read(), 2), b"")
+
+        await self.ipad.browse(f"http://localhost:{port}", {port})
+        reader, writer = await self.connect(hello={"type": "tunnel", "port": port})
+        writer.write(b"hello\n")
+        self.assertEqual(await asyncio.wait_for(reader.read(), 2), b"you said hello\n")
+        self.assertFalse(self.ipad.is_connected, "a tunnel is not an app")
 
     async def test_snapshot(self):
         self.assertIsNone(await self.ipad.snapshot())

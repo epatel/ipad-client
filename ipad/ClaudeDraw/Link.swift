@@ -6,7 +6,7 @@ import Network
 final class Link {
     private static let maxMessage = 64 << 20
 
-    private let endpoint: NWEndpoint
+    let endpoint: NWEndpoint
     private let key: Data
     private let onChange: (Bool) -> Void
     private let onMessage: (Incoming) -> Void
@@ -53,6 +53,7 @@ final class Link {
         case .ready:
             failures = 0
             isConnected = true
+            send(Outgoing(type: .hello))
             onChange(true)
             receiveHeader(from: connection)
         case .waiting, .failed:
