@@ -44,7 +44,7 @@ enum PageText {
 
     static func code(_ text: String) -> NSAttributedString {
         let font = UIFont.monospacedSystemFont(ofSize: 20, weight: .regular)
-        return NSAttributedString(string: text.isEmpty ? " " : text, attributes: [.font: font])
+        return NSAttributedString(string: text.isEmpty ? " " : text, attributes: [.font: font, .foregroundColor: UIColor.label])
     }
 
     /// Applies **bold**, *italic* and `code`.
@@ -56,7 +56,7 @@ enum PageText {
             let intent = run.inlinePresentationIntent ?? []
             result.append(NSAttributedString(
                 string: String(parsed[run.range].characters),
-                attributes: [.font: font(intent, size: size, weight: weight), .foregroundColor: UIColor.black]
+                attributes: [.font: font(intent, size: size, weight: weight), .foregroundColor: UIColor.label]
             ))
         }
         return result

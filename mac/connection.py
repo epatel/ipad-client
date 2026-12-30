@@ -13,6 +13,7 @@ import datetime
 import json
 import pathlib
 import socket
+import time
 import uuid
 
 import pairing
@@ -20,6 +21,7 @@ import pairing
 DRAWINGS = pairing.ROOT / "drawings"
 MAX_MESSAGE = 64 << 20
 CONFIRM_SECONDS = 5
+MAX_STEPS = 12  # that the user can see
 
 
 @dataclasses.dataclass
@@ -82,6 +84,7 @@ class Ipad:
         self.on_unclaimed = on_unclaimed
         self.drawings = asyncio.Queue()
         self.waiters = 0
+        self.steps = []  # what Claude is doing: (text, start time)
         self.apps = set()  # a writer for each connected app
         self.outbox = collections.OrderedDict()  # id: message that no app has confirmed
         self.looked_at = None  # the drawing that Claude saw last
@@ -121,6 +124,7 @@ class Ipad:
     async def _talk(self, reader, writer):
         self.apps.add(writer)
         try:
+            writer.write(frame(self._activity()))
             for message in list(self.outbox.values()):
                 writer.write(frame(message))
             while True:
@@ -167,6 +171,19 @@ class Ipad:
         for app in self.apps:
             app.write(frame(message))
 
+    def _activity(self):
+        now = time.monotonic()
+        steps = [{"text": text, "age": round(now - began, 1)} for text, began in self.steps]
+        return {"type": "activity", "steps": steps, "waiting": self.waiters > 0}
+
+    def _show_steps(self, steps):
+        self.steps = steps[-MAX_STEPS:]
+        self._broadcast(self._activity())
+
+    def report(self, text):
+        """Show the user what Claude is doing now, or that it has finished if the text is empty."""
+        self._show_steps([*self.steps, (text, time.monotonic())] if text else [])
+
     async def _ask(self, futures, message):
         """Send a message and return the app's answer, or None if it does not come in time."""
         future = futures[message["id"]] = asyncio.get_running_loop().create_future()
@@ -180,6 +197,7 @@ class Ipad:
 
     async def _deliver(self, message):
         """Return the app's confirmation, or None if the message has to wait for the app to connect."""
+        self._show_steps([])  # this is the answer that the user was waiting for
         message["id"] = str(uuid.uuid4())
         self.outbox[message["id"]] = message
         return await self._ask(self.confirmations, message)
@@ -208,16 +226,19 @@ class Ipad:
 
     async def wait_for_drawing(self, timeout):
         """Return the next sent drawing, or None on timeout."""
+        drawing = await self._next_drawing(timeout) if self.drawings.empty() else self.drawings.get_nowait()
+        if drawing:
+            self.looked_at = drawing
+            self.report("Looking at your page")
+        return drawing
+
+    async def _next_drawing(self, timeout):
         self.waiters += 1
+        self._show_steps([])
         try:
-            if self.drawings.empty():
-                drawing = await asyncio.wait_for(self.drawings.get(), timeout)
-            else:
-                drawing = self.drawings.get_nowait()
+            return await asyncio.wait_for(self.drawings.get(), timeout)
         except asyncio.TimeoutError:
             return None
         finally:
             self.waiters -= 1
-        self.looked_at = drawing
-        self._broadcast({"type": "status", "text": "Claude is looking"})
-        return drawing
+            self._show_steps([])

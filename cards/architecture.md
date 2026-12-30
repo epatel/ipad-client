@@ -12,7 +12,7 @@ flowchart LR
 
 ## Parts
 
-- `mac/server.py`: the MCP tools `show_on_ipad`, `draw_on_ipad`, `open_web_page`,
+- `mac/server.py`: the MCP tools `show_on_ipad`, `draw_on_ipad`, `open_web_page`, `report_progress`,
   `wait_for_drawing` and `get_drawing`.
 - `mac/connection.py`: accepts the app, queues drawings, and keeps pages until the app confirms them.
 - `mac/marks.py`: what Claude can draw, and its place on the page. `Mark.swift` draws it.
@@ -63,6 +63,7 @@ Each message is JSON after its length in 4 bytes, highest first. `image` is base
 | Mac to iPad | `snapshot` | `id`: asks for the page on screen |
 | iPad to Mac | `snapshot` | same fields as `drawing`, with the `id` of the request |
 | Mac to iPad | `status` | `text` for the toolbar |
+| Mac to iPad | `activity` | `steps` (each with `text` and `age` in seconds; the last is going on now), `waiting` (Claude waits for a drawing). Always the whole state, also right after `hello` |
 
 The app is installed separately, so it can be older than the server. It skips messages it does not
 know. Add optional fields rather than change the meaning of one.
@@ -76,6 +77,18 @@ know. Add optional fields rather than change the meaning of one.
 - Ink never ticks a box. So the ticks in the picture and `ticked` always agree.
 - A page that is much taller than the screen is sent as the part around the marks. Otherwise the text
   would get too small to read.
+
+## What Claude is doing
+
+The app cannot see when Claude works, so it shows only what the server knows: that Claude got a drawing,
+and what Claude says with `report_progress`. An answer on the iPad or `wait_for_drawing` ends it. If
+Claude stops without either, the app says after 10 minutes that there is no news.
+
+## Dark mode
+
+The app follows the iPad until the user chooses light or dark in it (`Appearance.swift`). PencilKit shows black ink in white then, and page text uses `UIColor.label`.
+Two things stay light: the picture for Claude, and a page with a picture on it, because white ink on a
+light picture cannot be seen.
 
 ## Marks from Claude
 

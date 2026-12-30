@@ -19,6 +19,7 @@ struct DeskView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
         }
+        .background(AppearanceSetter())
     }
 
     private var pairing: some View {
@@ -38,7 +39,13 @@ struct DeskView: View {
             onDraw: { desk.drew($0, on: $1) }, onToggle: { desk.toggle($0, on: $1) }
         )
         .ignoresSafeArea(edges: .bottom)
-        .overlay(alignment: .top) { arrival }
+        .overlay(alignment: .top) {
+            VStack(spacing: 12) {
+                ActivityView(steps: desk.steps)
+                arrival
+            }
+            .padding(.top, 12)
+        }
         .fullScreenCover(isPresented: $browser.isOpen) {
             BrowserView(browser: browser) { desk.keepCapture($0) }
         }
@@ -66,6 +73,7 @@ struct DeskView: View {
             Button("Delete this page", role: .destructive) { notebook.removeCurrent() }
             Button("Delete all pages…", role: .destructive) { isRemovingAll = true }
         }
+        AppearanceButton()
     }
 
     @ViewBuilder private var sendButtons: some View {
@@ -100,7 +108,6 @@ struct DeskView: View {
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
-            .padding(.top, 12)
         }
     }
 }

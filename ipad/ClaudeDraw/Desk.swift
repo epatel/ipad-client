@@ -14,6 +14,7 @@ final class Desk: ObservableObject {
     /// The latest thing from Claude that came while the user was drawing.
     @Published private(set) var arrival: Arrival?
     @Published private var statuses: [String: String] = [:]
+    @Published private var activities: [String: Activity] = [:]
     private var key: Data?
     private var forwarding: AnyCancellable?
     /// Drawings that the Mac has not confirmed: message to page and session.
@@ -71,8 +72,12 @@ final class Desk: ObservableObject {
             return sessions.connected.isEmpty ? "Looking for Claude…" : "Choose a session"
         }
         guard sessions.connected.contains(target) else { return "\(target) is not connected" }
-        return statuses[target] ?? "Connected"
+        if let status = statuses[target] { return status }
+        return activities[target]?.status ?? "Connected"
     }
+
+    /// What Claude is doing in the session of this page.
+    var steps: [Activity.Step] { target.flatMap { activities[$0]?.steps } ?? [] }
 
     func choose(_ session: String) {
         notebook.update(notebook.current.id) {
@@ -85,7 +90,7 @@ final class Desk: ObservableObject {
 
     func layout(_ page: Page) -> PageLayout {
         if let layout = layouts[page.id] { return layout }
-        let layout = PageLayout(page.content)
+        let layout = PageLayout(page.content, framesPicture: page.capturedFrom != nil)
         layouts = layouts.count > 20 ? [:] : layouts  // pictures take memory
         layouts[page.id] = layout
         return layout
@@ -176,14 +181,16 @@ final class Desk: ObservableObject {
             if !notebook.add(page) { arrival = .page(id) }
             confirm(id, to: session)
         case .draw(let id, let page, let marks, let replace):
-            let exists = notebook.pages.contains { $0.id == page }
-            if exists { draw(.init(id: id, marks: marks), on: page, replace: replace) }
-            confirm(id, to: session, missing: !exists)
+            let isDrawn = draw(.init(id: id, marks: marks), on: page, replace: replace)
+            confirm(id, to: session, missing: !isDrawn)
         case .browse(let id, let url, let ports):
             browse(.init(url: url, ports: ports, session: session))
             confirm(id, to: session)
         case .status(let text):
             statuses[session] = text
+        case .activity(let steps, let isWaiting):
+            statuses[session] = nil
+            activities[session] = Activity(steps, isWaiting: isWaiting)
         case .received(let id):
             sending[id] = nil
             statuses[session] = "Sent"
@@ -200,14 +207,18 @@ final class Desk: ObservableObject {
             Outgoing(type: .shown, id: id.uuidString.lowercased(), missing: missing ? true : nil), to: session)
     }
 
-    private func draw(_ note: Page.Note, on page: UUID, replace: Bool) {
+    /// Returns false if the user has deleted the page.
+    private func draw(_ note: Page.Note, on page: UUID, replace: Bool) -> Bool {
+        guard notebook.pages.contains(where: { $0.id == page }) else { return false }
         notebook.update(page) {
             let earlier = replace ? [] : ($0.notes ?? []).filter { $0.id != note.id }  // it can come twice
             $0.notes = earlier + [note]
             $0.hidesNotes = nil
         }
-        guard notebook.current.id != page else { return }
-        if notebook.current.isUnsent { arrival = .page(page) } else { open(page) }
+        if notebook.current.id != page {
+            if notebook.current.isUnsent { arrival = .page(page) } else { open(page) }
+        }
+        return true
     }
 
     private func browse(_ visit: Browser.Visit) {
@@ -217,6 +228,7 @@ final class Desk: ObservableObject {
 
     private func lost(_ session: String) {
         statuses[session] = nil
+        activities[session] = nil  // the Mac tells it again when we are back
         for (id, drawing) in sending where drawing.session == session {
             sending[id] = nil
             notebook.update(drawing.page) { $0.isSent = false }

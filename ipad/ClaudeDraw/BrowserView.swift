@@ -34,6 +34,7 @@ struct BrowserView: View {
         if let problem = browser.problem {
             Label("Could not load the page: \(problem)", systemImage: "exclamationmark.triangle")
                 .padding()
+                .foregroundStyle(.black)
                 .background(.yellow.opacity(0.9), in: RoundedRectangle(cornerRadius: 10))
                 .padding()
         }

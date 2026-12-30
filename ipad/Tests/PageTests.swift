@@ -125,6 +125,37 @@ final class PageTests: XCTestCase {
         XCTAssertTrue(Page(content: .init(text: ""), capturedFrom: "https://example.com").isUnsent)
     }
 
+    func testCaptureHasAFrame() {
+        let white = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 50)).image { renderer in
+            UIColor.white.setFill()
+            renderer.fill(CGRect(x: 0, y: 0, width: 100, height: 50))
+        }
+        let page = Page(content: .init(text: "", image: white.pngData()))
+        let plain = PagePicture.data(of: page, layout: PageLayout(page.content))
+        let framed = PagePicture.data(of: page, layout: PageLayout(page.content, framesPicture: true))
+        XCTAssertEqual(plain, PagePicture.data(of: Page(), layout: PageLayout(nil)), "white on white cannot be seen")
+        XCTAssertNotEqual(framed, plain)
+    }
+
+    func testClaudeGetsALightPictureInDarkMode() {
+        let page = Page(content: .init(text: "# Hi\n[ ] Yes\n```\ncode"), drawing: ink([.init(x: 100, y: 700), .init(x: 300, y: 800)]))
+        let layout = PageLayout(page.content)
+        var pictures: [Data] = []
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            UITraitCollection(userInterfaceStyle: style).performAsCurrent {
+                pictures.append(PagePicture.data(of: page, layout: layout))
+            }
+        }
+        XCTAssertEqual(pictures[0], pictures[1])
+    }
+
+    func testActivityMessage() throws {
+        let json = Data(#"{"type":"activity","waiting":false,"steps":[{"text":"Reading","age":3.5}]}"#.utf8)
+        XCTAssertEqual(
+            try JSONDecoder().decode(Incoming.self, from: json),
+            .activity([.init(text: "Reading", age: 3.5)], isWaiting: false))
+    }
+
     func testPairingLink() throws {
         let text = String(repeating: "_-8A", count: 10) + "AAA"  // 32 bytes in URL-safe base64
         let url = try XCTUnwrap(URL(string: "claude-draw://pair?key=\(text)"))

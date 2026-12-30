@@ -37,5 +37,7 @@ struct Page: Codable, Identifiable {
     /// A capture can be sent as it is.
     var isUnsent: Bool { (hasMarks || capturedFrom != nil) && !isSent }
     var visibleMarks: [Mark] { hidesNotes == true ? [] : (notes ?? []).flatMap(\.marks) }
+    /// A picture is mostly light, and dark mode would show black ink on it in white. So its page stays light.
+    var isAlwaysLight: Bool { content?.image != nil }
     var isUntouchedPaper: Bool { content == nil && !hasMarks && notes == nil }
 }

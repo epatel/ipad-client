@@ -9,8 +9,13 @@ final class ConversationTest: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["CLAUDE_DRAW_KEY"] = key
         app.launch()
+        // In dark mode, because more can go wrong there: the picture for Claude must be light all the same.
+        let dark = app.buttons["Dark mode"], light = app.buttons["Light mode"]
+        if !dark.waitForExistence(timeout: 10) { light.tap() }  // still dark from a test that failed
+        dark.tap()
+        XCTAssertTrue(light.waitForExistence(timeout: 5))
         let status = app.staticTexts["status"]
-        let connected = NSPredicate(format: "label == 'Connected'")
+        let connected = NSPredicate(format: "label IN {'Connected', 'Claude is waiting for you'}")
         wait(for: [expectation(for: connected, evaluatedWith: status)], timeout: 20)
 
         let paper = app.scrollViews["paper"]
@@ -25,6 +30,13 @@ final class ConversationTest: XCTestCase {
         at(200, 700).press(forDuration: 0.05, thenDragTo: at(800, 900))
         keep("before Send")
         app.buttons["Send"].tap()
+
+        // Claude tells what it is doing.
+        let step = app.staticTexts["Checking your answer"]
+        XCTAssertTrue(step.waitForExistence(timeout: 15))
+        step.tap()
+        XCTAssertTrue(app.staticTexts["Looking at your page"].waitForExistence(timeout: 3))
+        keep("progress")
 
         // Now Claude draws on the page, and opens a web page.
         let hello = app.webViews.staticTexts["Hello from the Mac"]
@@ -41,6 +53,12 @@ final class ConversationTest: XCTestCase {
         app.buttons["Send"].tap()
         // Claude opens the page again, which has changed.
         XCTAssertTrue(app.webViews.staticTexts["Visit 2"].waitForExistence(timeout: 15))
+        app.buttons["Close"].tap()
+        light.tap()
+        XCTAssertTrue(dark.waitForExistence(timeout: 5))
+        keep("light again")
+        dark.press(forDuration: 1)
+        app.buttons["Same as iPad"].tap()
     }
 
     private func keep(_ name: String) {

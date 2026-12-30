@@ -21,6 +21,7 @@ struct PaperView: UIViewRepresentable {
     func updateUIView(_ canvas: PaperCanvas, context: Context) {
         context.coordinator.view = self
         canvas.showTools(showsTools)
+        canvas.overrideUserInterfaceStyle = page.isAlwaysLight ? .light : .unspecified
         let isOtherPage = canvas.sheet.page != page.id
         canvas.sheet.show(page, layout: layout)
         canvas.notes.show(page.visibleMarks)
@@ -136,6 +137,7 @@ final class PaperCanvas: PKCanvasView {
         guard window != nil else { return }
         tools.setVisible(true, forFirstResponder: self)
         tools.addObserver(self)
+        matchTools()
         becomeFirstResponder()
     }
 
@@ -143,6 +145,17 @@ final class PaperCanvas: PKCanvasView {
     func showTools(_ isShown: Bool) {
         guard window != nil, isShown != isFirstResponder else { return }
         if isShown { becomeFirstResponder() } else { resignFirstResponder() }
+    }
+
+    /// The colors in the tools must look like the ink on the page, which is white instead of black in dark mode.
+    private func matchTools() {
+        tools.overrideUserInterfaceStyle = traitCollection.userInterfaceStyle
+        tools.colorUserInterfaceStyle = traitCollection.userInterfaceStyle
+    }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        matchTools()
     }
 
     override func layoutSubviews() {
@@ -207,6 +220,7 @@ class PageLayer: UIView {
 
 /// What is under the ink.
 final class SheetView: PageLayer {
+    private static let paper = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.11, alpha: 1) : .white }
     private(set) var page: UUID?
     private var ticked: Set<Int> = []
     private var layout: PageLayout?
@@ -218,7 +232,7 @@ final class SheetView: PageLayer {
         self.page = page.id
         self.layout = layout
         ticked = page.ticked
-        backgroundColor = .white
+        backgroundColor = Self.paper
         setNeedsDisplay()
     }
 

@@ -6,13 +6,20 @@ enum Incoming: Equatable {
     case draw(id: UUID, page: UUID, marks: [Mark], replace: Bool)
     case browse(id: UUID, url: URL, ports: [Int])
     case status(String)
+    case activity([ActivityStep], isWaiting: Bool)
     case received(id: UUID)
     case snapshot(id: String)
 }
 
+/// The age instead of a time, because the clocks of Mac and iPad can differ.
+struct ActivityStep: Decodable, Equatable {
+    let text: String
+    let age: TimeInterval
+}
+
 extension Incoming: Decodable {
     private enum Keys: String, CodingKey {
-        case type, id, text, image, marks, replace, url, ports
+        case type, id, text, image, marks, replace, url, ports, steps, waiting
         case page = "page_id"
     }
 
@@ -40,6 +47,11 @@ extension Incoming: Decodable {
             )
         case "status":
             self = .status(try fields.decode(String.self, forKey: .text))
+        case "activity":
+            self = .activity(
+                try fields.decode([ActivityStep].self, forKey: .steps),
+                isWaiting: try fields.decode(Bool.self, forKey: .waiting)
+            )
         case "received":
             self = .received(id: try fields.decode(UUID.self, forKey: .id))
         case "snapshot":

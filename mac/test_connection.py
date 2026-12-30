@@ -57,8 +57,12 @@ class ConnectionTest(unittest.IsolatedAsyncioTestCase):
         message["image"] = base64.b64encode(PNG).decode()
         writer.write(connection.frame(message | extra))
 
-    async def read(self, reader):
-        return await asyncio.wait_for(connection.read_message(reader), 2)
+    async def read(self, reader, activity=False):
+        """The next message that is about activity, or the next one that is not."""
+        while True:
+            message = await asyncio.wait_for(connection.read_message(reader), 2)
+            if (message["type"] == "activity") == activity:
+                return message
 
     async def test_refuses_an_app_with_another_key(self):
         with self.assertRaises((ssl.SSLError, OSError)):
@@ -91,8 +95,28 @@ class ConnectionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((drawing.page, drawing.on_reply, drawing.ticked), (2, True, ["Yes"]))
         self.assertEqual(drawing.path.read_bytes(), PNG)
         self.assertEqual(await self.read(reader), {"type": "received", "id": "d1"})
-        self.assertEqual((await self.read(reader))["text"], "Claude is looking")
         self.assertEqual(self.unclaimed, [])
+
+    async def test_user_sees_what_claude_is_doing(self):
+        async def activity(reader):
+            message = await self.read(reader, activity=True)
+            return [step["text"] for step in message["steps"]], message["waiting"]
+
+        reader, writer = await self.connect()
+        self.assertEqual(await activity(reader), ([], False))
+        waiting = asyncio.create_task(self.ipad.wait_for_drawing(2))
+        self.assertEqual(await activity(reader), ([], True))
+        self.send_drawing(writer)
+        await waiting
+        self.assertEqual(await activity(reader), ([], False))
+        self.assertEqual(await activity(reader), (["Looking at your page"], False))
+        self.ipad.report("Running the tests")
+        both = (["Looking at your page", "Running the tests"], False)
+        self.assertEqual(await activity(reader), both)
+        reader, _ = await self.connect()  # the iPad slept in between
+        self.assertEqual(await activity(reader), both)
+        await self.ipad.show("Done", None)
+        self.assertEqual(await activity(reader), ([], False))
 
     async def test_unclaimed_drawing_is_announced_and_queued(self):
         reader, writer = await self.connect()

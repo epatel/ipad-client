@@ -27,8 +27,11 @@ struct PageLayout {
     private(set) var height = Self.minHeight
     private var items: [Item] = []
     private var y = Self.margin
+    private let framesPicture: Bool
 
-    init(_ content: Page.Content?) {
+    /// A web page is often white, so without a frame its edges would not show on the paper.
+    init(_ content: Page.Content?, framesPicture: Bool = false) {
+        self.framesPicture = framesPicture
         guard let content else { return }
         for line in PageText.lines(content.text) { add(line) }
         if let picture = content.image.flatMap(UIImage.init(data:)) { add(picture) }
@@ -105,15 +108,23 @@ struct PageLayout {
                 text.draw(with: frame, options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
             case .picture(let image, let frame):
                 image.draw(in: frame)
+                if framesPicture { drawFrame(around: frame) }
             }
         }
-        UIColor.black.setStroke()
+        UIColor.label.setStroke()
         for (index, checkbox) in checkboxes.enumerated() {
             let outline = UIBezierPath(roundedRect: checkbox.box.insetBy(dx: 1.5, dy: 1.5), cornerRadius: 6)
             outline.lineWidth = 3
             outline.stroke()
             if ticked.contains(index) { drawTick(in: checkbox.box) }
         }
+    }
+
+    private func drawFrame(around picture: CGRect) {
+        UIColor.gray.setStroke()
+        let frame = UIBezierPath(rect: picture.insetBy(dx: -1, dy: -1))  // outside, to cover nothing
+        frame.lineWidth = 2
+        frame.stroke()
     }
 
     private func drawTick(in box: CGRect) {

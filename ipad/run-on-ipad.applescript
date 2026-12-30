@@ -2,7 +2,7 @@
 -- The command line tools can't install on iPadOS 16, but Xcode itself can.
 on run {xcodePath, projectPath}
 	with timeout of 300 seconds
-		using terms from application "Xcode"
+		using terms from application id "com.apple.dt.Xcode" -- its name can have a version in it
 			tell application xcodePath
 				open (POSIX file projectPath)
 				set appProject to workspace document "ClaudeDraw.xcodeproj"
@@ -17,6 +17,13 @@ on run {xcodePath, projectPath}
 				end repeat
 				if theIpad is missing value then error "No iPad found. Connect it by USB, unlock it and trust this Mac."
 				set active run destination of appProject to theIpad
+				-- Otherwise Xcode asks whether to replace the app that is running, and waits for an answer.
+				stop appProject
+				repeat 20 times
+					set lastResult to last scheme action result of appProject
+					if lastResult is missing value or completed of lastResult then exit repeat
+					delay 0.5
+				end repeat
 				set runResult to run appProject
 				repeat 240 times
 					if completed of runResult or (status of runResult as text) is "running" then exit repeat

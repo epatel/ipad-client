@@ -10,12 +10,20 @@ enum PagePicture {
     private static let maxWhole = PageLayout.minHeight * 1.5  // a page up to this height is sent whole
     private static let context: CGFloat = 300  // shown above and below the marks on a tall page
 
+    /// Always light, also in dark mode: that is easier to read for Claude.
     static func data(of page: Page, layout: PageLayout) -> Data {
+        let light = UITraitCollection(userInterfaceStyle: .light)
+        var data = Data()
+        light.performAsCurrent { data = draw(page, layout: layout, format: .init(for: light)) }
+        return data
+    }
+
+    private static func draw(_ page: Page, layout: PageLayout, format: UIGraphicsImageRendererFormat) -> Data {
         let area = area(of: page, layout: layout)
         let scale = min(maxScale, longSide / max(area.width, area.height))
-        let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
+        format.preferredRange = .standard
         let size = CGSize(width: floor(area.width * scale), height: floor(area.height * scale))
         let image = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
             UIColor.white.setFill()
@@ -23,7 +31,7 @@ enum PagePicture {
             renderer.cgContext.scaleBy(x: scale, y: scale)
             renderer.cgContext.translateBy(x: -area.minX, y: -area.minY)
             layout.draw(ticked: page.ticked)
-            ink(page.drawing, area: area, scale: scale).draw(in: area)
+            page.drawing.image(from: area, scale: scale).draw(in: area)
             page.visibleMarks.forEach { $0.draw() }
         }
         if let png = image.pngData(), png.count <= maxPNG { return png }
@@ -41,14 +49,5 @@ enum PagePicture {
         let top = max(0, marks.minY - context)
         let bottom = min(height, max(marks.maxY + context, top + PageLayout.minHeight))
         return CGRect(x: 0, y: top, width: whole.width, height: bottom - top)
-    }
-
-    /// PencilKit turns black ink white in dark mode, so ask for light.
-    private static func ink(_ drawing: PKDrawing, area: CGRect, scale: CGFloat) -> UIImage {
-        var image = UIImage()
-        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            image = drawing.image(from: area, scale: scale)
-        }
-        return image
     }
 }

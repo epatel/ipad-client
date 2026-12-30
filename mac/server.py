@@ -41,6 +41,8 @@ mcp = FastMCP(
         "they say they are done. Their handwriting is the user talking to you. "
         "A <channel source=\"ipad\"> event means they pressed Send while you were "
         "not waiting: call wait_for_drawing to get the drawing, and answer with show_on_ipad. "
+        "They look at the iPad, not at the terminal. So when an answer takes more than a few seconds, call "
+        "report_progress before each step of the work. "
         "Writing by hand is slow, so when you need an answer, offer checkboxes they can tick "
         "instead of asking them to write. Ask one thing at a time. When a picture says it better, "
         "such as a preview or a diagram, show that and let them mark changes on it. "
@@ -174,11 +176,27 @@ async def open_web_page(url: str, other_ports: list[int] = []) -> str:
     return f"Not opened yet: it will open when the iPad connects. {NOT_CONNECTED}"
 
 
+@mcp.tool()
+async def report_progress(text: str) -> str:
+    """Tell the user on the iPad what you are doing now, such as "Running the tests".
+
+    Call it before each step when an answer takes more than a few seconds. The iPad shows the step
+    with a clock, and the earlier steps on a tap. It ends by itself when you show or draw something,
+    open a web page or wait for a drawing. So call it again if you then go on working.
+
+    Args:
+        text: A few plain words. An empty text ends it, when you stop without an answer on the iPad.
+    """
+    ipad.report(text.strip())
+    return "Shown on the iPad." if ipad.is_connected else NOT_CONNECTED
+
+
 @mcp.tool(structured_output=False)
 async def wait_for_drawing(timeout_minutes: float = 10) -> list:
     """Wait for the user to press Send on the iPad, and return their drawing.
 
-    Returns at once if a drawing is already queued. If it times out and the user is
+    Returns at once if a drawing is already queued. If the work after it takes a while, tell the user
+    with report_progress. If it times out and the user is
     still drawing, call it again.
 
     Args:

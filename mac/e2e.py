@@ -106,6 +106,8 @@ def converse(claude, web):
     about, picture = claude.call("wait_for_drawing", timeout_minutes=1.5)["content"]
     expected = "drawn on top of a page you showed. Ticked boxes: Yes, with everything, No."
     assert expected in about["text"] and picture["type"] == "image", about
+    claude.call("report_progress", text="Checking your answer")
+    time.sleep(6)  # the UI test looks at it
     assert "Drawn on page" in claude.call("draw_on_ipad", marks=MARKS)["content"][0]["text"]
     claude.call("open_web_page", url=web)
     about = claude.call("wait_for_drawing", timeout_minutes=1)["content"][0]["text"]
