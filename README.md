@@ -1,0 +1,47 @@
+# ipad-client
+
+Talk with Claude Code by drawing on an iPad with an Apple Pencil. Write or sketch, press **Send**,
+and Claude answers on the iPad with text and pictures that you can draw on.
+
+## Set up once
+
+You need a Mac with Xcode, `uv` and Claude Code, and an iPad with iPadOS 17 or later.
+
+1. Clone this repo, and choose the team that signs the app. The team ID is on
+   [developer.apple.com/account](https://developer.apple.com/account) under Membership details:
+
+   ```sh
+   echo "DEVELOPMENT_TEAM = <team ID>" > ipad/Signing.local.xcconfig
+   ```
+
+   If Xcode says that the app's ID is taken, add a line `APP_ID = <an ID of your own>`.
+2. Connect the iPad by USB, and turn on Developer Mode in its settings, under Privacy & Security.
+3. `make device` builds the app and installs it on the iPad.
+4. `make pair` shows a QR code. Scan it with the iPad's Camera app and tap the link. Allow the app to
+   find devices on the local network.
+5. `make install` makes the iPad available to Claude Code in all your projects. Keep the folder,
+   because the server runs from it.
+
+The Mac and the iPad must be on the same network. If macOS asks, allow incoming connections.
+
+## Use it
+
+In any project, start Claude Code with this command and say "let's talk on the iPad":
+
+```sh
+claude --dangerously-load-development-channels server:ipad
+```
+
+Plain `claude` works too, but then Claude only sees a drawing when it is waiting for one, not each
+time you press Send. In this folder, `make start` does it for you.
+
+- The Pencil draws. Fingers scroll, zoom and tick checkboxes.
+- Several Claude sessions can use the iPad at the same time. Each page belongs to one of them, and
+  the name next to Send shows which. Tap it to send the page to another session.
+- Drawings from all projects are saved in `drawings/` in this folder.
+- `make pair NEW=1` makes a new key, for example if someone else saw the QR code.
+- To remove it from your projects: `make uninstall`
+
+## License
+
+MIT. See [LICENSE](LICENSE).

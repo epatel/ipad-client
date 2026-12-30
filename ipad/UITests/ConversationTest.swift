@@ -1,0 +1,38 @@
+import XCTest
+
+/// The iPad half of mac/e2e.py, which starts the server and shows a page first.
+@MainActor
+final class ConversationTest: XCTestCase {
+    func testAnswerAPageFromClaude() throws {
+        let key = try XCTUnwrap(
+            ProcessInfo.processInfo.environment["CLAUDE_DRAW_KEY"], "start this test with `make e2e`")
+        let app = XCUIApplication()
+        app.launchEnvironment["CLAUDE_DRAW_KEY"] = key
+        app.launch()
+        let status = app.staticTexts["status"]
+        let connected = NSPredicate(format: "label == 'Connected'")
+        wait(for: [expectation(for: connected, evaluatedWith: status)], timeout: 20)
+
+        let paper = app.scrollViews["paper"]
+        func at(_ x: Double, _ y: Double) -> XCUICoordinate {
+            // In page units, which are 1000 to the width of the screen.
+            let zoom = paper.frame.width / 1000
+            return app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: x * zoom, dy: app.navigationBars.firstMatch.frame.maxY + y * zoom))
+        }
+        at(300, 145).tap()  // the first checkbox, by its label
+        at(200, 700).press(forDuration: 0.05, thenDragTo: at(800, 900))
+        keep("before Send")
+        app.buttons["Send"].tap()
+        let looking = NSPredicate(format: "label == 'Claude is looking'")
+        wait(for: [expectation(for: looking, evaluatedWith: status)], timeout: 10)
+        keep("after Send")
+    }
+
+    private func keep(_ name: String) {
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = name
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+}

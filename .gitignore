@@ -1,0 +1,14 @@
+# Drawings received from the iPad
+/drawings/
+
+# The secret shared with the iPad, and your own signing team
+*.local
+*.local.xcconfig
+
+# Compiled app and Xcode's personal settings
+/ipad/build/
+xcuserdata/
+
+__pycache__/
+.DS_Store
+.claude/settings.local.json

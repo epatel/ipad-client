@@ -1,0 +1,164 @@
+# /// script
+# requires-python = ">=3.13"
+# dependencies = ["mcp>=1.10,<2"]
+# ///
+"""MCP server connecting Claude to the drawing app on an iPad (see connection.py).
+
+It is also a Claude Code "channel": when Send is pressed and Claude isn't
+already waiting, Claude is told about it. That needs Claude Code to be started
+with --dangerously-load-development-channels server:ipad
+"""
+
+import asyncio
+import os
+import pathlib
+
+from mcp.server.fastmcp import FastMCP, Image
+from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.stdio import stdio_server
+from mcp.shared.message import SessionMessage
+from mcp.types import JSONRPCMessage, JSONRPCNotification
+
+import bonjour
+from connection import Ipad
+
+MAX_PICTURE = 30 << 20
+PICTURE_STARTS = (b"\x89PNG", b"\xff\xd8\xff")  # PNG, JPEG
+NOT_CONNECTED = (
+    "The iPad is not connected. Ask the user to open the ClaudeDraw app on it. "
+    "If that does not help, both must be on the same network, and paired with `make pair`."
+)
+
+mcp = FastMCP(
+    "ipad",
+    instructions=(
+        "The user has an iPad with an Apple Pencil and draws or writes on it by hand, in color. "
+        "For a conversation on the iPad, call show_on_ipad, then wait_for_drawing, "
+        "look at what they sent, reply with show_on_ipad and wait again. Keep going until "
+        "they say they are done. Their handwriting is the user talking to you. "
+        "A <channel source=\"ipad\"> event means they pressed Send while you were "
+        "not waiting: call wait_for_drawing to get the drawing, and answer with show_on_ipad. "
+        "Writing by hand is slow, so when you need an answer, offer checkboxes they can tick "
+        "instead of asking them to write. Ask one thing at a time. When a picture says it better, "
+        "such as a preview or a diagram, show that and let them mark changes on it. "
+        "Read marks as edits: a circle or tick picks, a cross-out removes, an arrow moves. If you are not "
+        "sure what a mark or word says, show how you read it and ask, above all before doing "
+        "something that is hard to undo. Keep long details for the terminal."
+    ),
+)
+outgoing = None  # stream to Claude Code, set while running
+
+
+async def announce(drawing):
+    """Tell Claude about a drawing nobody was waiting for."""
+    note = JSONRPCNotification(
+        jsonrpc="2.0",
+        method="notifications/claude/channel",
+        params={
+            "content": "The user pressed Send on the iPad. Call wait_for_drawing to see the drawing.",
+            "meta": {"page": str(drawing.page)},
+        },
+    )
+    await outgoing.send(SessionMessage(JSONRPCMessage(note)))
+
+
+ipad = Ipad(announce)
+
+
+def read_picture(path):
+    try:
+        data = pathlib.Path(path).expanduser().read_bytes()
+    except OSError as e:
+        raise ToolError(f"Could not read the picture: {e}") from None
+    if not data.startswith(PICTURE_STARTS):
+        raise ToolError(f"{path} is not a PNG or JPEG.")
+    if len(data) > MAX_PICTURE:
+        raise ToolError(f"{path} is larger than {MAX_PICTURE >> 20} MB.")
+    return data
+
+
+def describe(drawing):
+    about = f"Page {drawing.page}"
+    if drawing.on_reply:
+        about += ", drawn on top of a page you showed"
+    if drawing.ticked is not None:
+        about += f". Ticked boxes: {', '.join(drawing.ticked) or 'none'}"
+    return f"{about}. Saved as {drawing.path}."
+
+
+@mcp.tool()
+async def show_on_ipad(text: str = "", image_path: str = "") -> str:
+    """Show text and/or a picture on the user's iPad, as a new page they can draw on.
+
+    The page is white, in color, and about 75 characters wide. A long page scrolls,
+    but prefer short text. If the app is not open, the page appears when it is.
+
+    To ask something, put the question and 2 to 5 short options on one page. Start each
+    option with "[ ] " to make it a checkbox that the user ticks with the Pencil or a finger.
+    Say "Tick one" or "Tick all that apply": the boxes do not limit it. End with
+    "Something else:", because the space at the bottom of the page is for handwriting.
+    wait_for_drawing then tells you which boxes are ticked.
+
+    Args:
+        text: Lines of text. "# " starts a heading, "- " a bullet and "[ ] " a checkbox.
+            **bold**, *italic*, `code` and ``` code blocks work. No other markup.
+        image_path: Absolute path of a PNG or JPEG on this computer, shown below the text.
+    """
+    if not text.strip() and not image_path:
+        raise ToolError("Give a text, a picture or both.")
+    image = await asyncio.to_thread(read_picture, image_path) if image_path else None
+    if await ipad.show(text, image):
+        return "Shown on the iPad."
+    return f"Not shown yet: it will appear when the iPad connects. {NOT_CONNECTED}"
+
+
+@mcp.tool(structured_output=False)
+async def wait_for_drawing(timeout_minutes: float = 10) -> list:
+    """Wait for the user to press Send on the iPad, and return their drawing.
+
+    Returns at once if a drawing is already queued. If it times out and the user is
+    still drawing, call it again.
+
+    Args:
+        timeout_minutes: How long to wait, up to 25.
+    """
+    drawing = await ipad.wait_for_drawing(max(0, min(timeout_minutes, 25)) * 60)
+    if drawing:
+        more = f" {ipad.drawings.qsize()} more queued." if ipad.drawings.qsize() else ""
+        return [describe(drawing) + more, Image(path=drawing.path)]
+    if ipad.is_connected:
+        return ["Nothing was sent yet. The app is still open."]
+    return [f"Nothing was sent. {NOT_CONNECTED}"]
+
+
+@mcp.tool(structured_output=False)
+async def get_drawing() -> list:
+    """Look at the page that is on the iPad right now, without waiting for Send.
+
+    Use when the user refers to what they have drawn so far. To get a drawing
+    they sent with the Send button, use wait_for_drawing.
+    """
+    drawing = await ipad.snapshot()
+    if not drawing:
+        raise ToolError(NOT_CONNECTED)
+    return [describe(drawing), Image(path=drawing.path)]
+
+
+async def main():
+    global outgoing
+    server = mcp._mcp_server  # FastMCP has no public way to declare a channel
+    options = server.create_initialization_options(
+        experimental_capabilities={"claude/channel": {}}
+    )
+    project = pathlib.Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).name
+    async with stdio_server() as (incoming, outgoing):
+        port = await ipad.listen()
+        advertisement = bonjour.advertise(project or "Claude", port)  # noqa: F841 - keep it alive
+        try:
+            await server.run(incoming, outgoing, options)
+        finally:
+            await ipad.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

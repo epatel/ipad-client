@@ -1,0 +1,83 @@
+import SwiftUI
+
+struct DeskView: View {
+    let desk: Desk
+    @State private var isRemovingAll = false
+
+    private var notebook: Notebook { desk.notebook }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if desk.isPaired { paper } else { pairing }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private var pairing: some View {
+        ContentUnavailableView {
+            Label("Pair with your Mac", systemImage: "qrcode.viewfinder")
+        } description: {
+            Text("Run **make pair** in the ipad-client folder on the Mac.\nScan the code with the Camera app on this iPad, and tap the link.")
+        }
+    }
+
+    private var paper: some View {
+        PaperView(
+            page: notebook.current, layout: desk.layout(notebook.current),
+            onDraw: { desk.drew($0, on: $1) }, onTap: { desk.tap($0, on: $1) }
+        )
+        .ignoresSafeArea(edges: .bottom)
+        .overlay(alignment: .top) { newPage }
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarLeading) { pageButtons }
+            ToolbarItem(placement: .principal) {
+                Text(desk.status).font(.callout).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("status")
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) { sendButtons }
+        }
+        .confirmationDialog("Delete all pages?", isPresented: $isRemovingAll) {
+            Button("Delete all pages", role: .destructive) { notebook.removeAll() }
+        }
+    }
+
+    @ViewBuilder private var pageButtons: some View {
+        Button("Previous page", systemImage: "chevron.left") { desk.turn(to: notebook.index - 1) }
+            .disabled(notebook.index == 0)
+        Text("\(notebook.index + 1) / \(notebook.pages.count)").monospacedDigit().fixedSize()
+        Button("Next page", systemImage: "chevron.right") { desk.turn(to: notebook.index + 1) }
+            .disabled(notebook.index == notebook.pages.count - 1)
+        Button("New page", systemImage: "plus") { notebook.addPaper() }
+        Menu("Delete", systemImage: "trash") {
+            Button("Delete this page", role: .destructive) { notebook.removeCurrent() }
+            Button("Delete all pages…", role: .destructive) { isRemovingAll = true }
+        }
+    }
+
+    @ViewBuilder private var sendButtons: some View {
+        Menu {
+            ForEach(desk.sessions.connected.sorted(), id: \.self) { name in
+                Button { desk.choose(name) } label: {
+                    if name == desk.target { Label(name, systemImage: "checkmark") } else { Text(name) }
+                }
+            }
+        } label: {
+            Text(desk.target ?? "Session").lineLimit(1)
+        }
+        .disabled(desk.sessions.connected.isEmpty)
+        Button("Send") { desk.send() }
+            .buttonStyle(.borderedProminent)
+            .disabled(!desk.canSend)
+    }
+
+    @ViewBuilder private var newPage: some View {
+        if desk.newPage != nil {
+            Button("New page from Claude", systemImage: "arrow.right.circle.fill") { desk.openNewPage() }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .padding(.top, 12)
+        }
+    }
+}

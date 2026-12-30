@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "ipad": {
+      "command": "uv",
+      "args": ["run", "--quiet", "--script", "mac/server.py"]
+    },
+    "aihealth": {
+      "command": "aihealth",
+      "args": ["mcp"]
+    }
+  }
+}

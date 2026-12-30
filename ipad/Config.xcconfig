@@ -1,0 +1,5 @@
+// Put your own values in Signing.local.xcconfig, which git ignores. See README.md.
+APP_ID = net.memention.claude-draw
+DEVELOPMENT_TEAM =
+CODE_SIGN_STYLE = Automatic
+#include? "Signing.local.xcconfig"

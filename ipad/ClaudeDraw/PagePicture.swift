@@ -1,0 +1,52 @@
+import PencilKit
+import UIKit
+
+/// Makes the picture of a page that Claude sees.
+@MainActor
+enum PagePicture {
+    private static let longSide: CGFloat = 2000  // pixels; Claude scales larger pictures down
+    private static let maxScale: CGFloat = 1.6
+    private static let maxPNG = 3 << 20  // bytes; photos get larger than this as PNG
+    private static let context: CGFloat = 300  // shown above and below the marks on a tall page
+
+    static func data(of page: Page, layout: PageLayout) -> Data {
+        let area = area(of: page, layout: layout)
+        let scale = min(maxScale, longSide / max(area.width, area.height))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let size = CGSize(width: floor(area.width * scale), height: floor(area.height * scale))
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            UIColor.white.setFill()
+            renderer.fill(CGRect(origin: .zero, size: size))
+            renderer.cgContext.scaleBy(x: scale, y: scale)
+            renderer.cgContext.translateBy(x: -area.minX, y: -area.minY)
+            layout.draw(tapped: page.tapped)
+            ink(page.drawing, area: area, scale: scale).draw(in: area)
+        }
+        if let png = image.pngData(), png.count <= maxPNG { return png }
+        return image.jpegData(compressionQuality: 0.85) ?? Data()
+    }
+
+    /// The whole page, or the part around the marks when the page is so tall that text would get too small.
+    static func area(of page: Page, layout: PageLayout) -> CGRect {
+        let ink = page.drawing.strokes.isEmpty ? CGRect.null : page.drawing.bounds
+        let height = max(layout.height, ink.isNull ? 0 : ink.maxY + 20)
+        let whole = CGRect(x: 0, y: 0, width: PageLayout.width, height: height)
+        guard height > PageLayout.minHeight else { return whole }
+        let marks = page.tapped.reduce(ink) { $0.union(layout.checkboxes[$1].row) }
+        guard !marks.isNull else { return whole }
+        let top = max(0, marks.minY - context)
+        let bottom = min(height, max(marks.maxY + context, top + PageLayout.minHeight))
+        return CGRect(x: 0, y: top, width: whole.width, height: bottom - top)
+    }
+
+    /// PencilKit turns black ink white in dark mode, so ask for light.
+    private static func ink(_ drawing: PKDrawing, area: CGRect, scale: CGFloat) -> UIImage {
+        var image = UIImage()
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            image = drawing.image(from: area, scale: scale)
+        }
+        return image
+    }
+}

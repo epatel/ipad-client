@@ -1,0 +1,115 @@
+"""Tests with a fake app that connects as the iPad does. Run with `make test`."""
+
+import asyncio
+import base64
+import logging
+import os
+import pathlib
+import ssl
+import tempfile
+import unittest
+
+import connection
+import pairing
+
+logging.disable()  # a refused connection is logged
+
+KEY = b"k" * 32
+PNG = b"\x89PNG fake"
+
+
+def app_tls(key):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    context.maximum_version = ssl.TLSVersion.TLSv1_2
+    context.set_ciphers(pairing.CIPHER)
+    context.set_psk_client_callback(lambda hint: ("ipad", key))
+    return context
+
+
+class ConnectionTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        os.environ["CLAUDE_DRAW_KEY"] = pairing.encode(KEY)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        connection.DRAWINGS = pathlib.Path(folder.name)
+        connection.CONFIRM_SECONDS = 0.3
+        self.unclaimed = []
+
+        async def on_unclaimed(drawing):
+            self.unclaimed.append(drawing)
+
+        self.ipad = connection.Ipad(on_unclaimed)
+        self.port = await self.ipad.listen()
+        self.addAsyncCleanup(self.ipad.close)
+
+    async def connect(self, key=KEY):
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.port, ssl=app_tls(key))
+        self.addCleanup(writer.close)
+        return reader, writer
+
+    def send_drawing(self, writer, **extra):
+        message = {"type": "drawing", "id": "d1", "page": 2, "on_reply": True}
+        message["image"] = base64.b64encode(PNG).decode()
+        writer.write(connection.frame(message | extra))
+
+    async def read(self, reader):
+        return await asyncio.wait_for(connection.read_message(reader), 2)
+
+    async def test_refuses_an_app_with_another_key(self):
+        with self.assertRaises((ssl.SSLError, OSError)):
+            await self.connect(b"x" * 32)
+        self.assertFalse(self.ipad.is_connected)
+
+    async def test_page_is_sent_until_an_app_confirms_it(self):
+        self.assertFalse(await self.ipad.show("hello", None))
+        reader, writer = await self.connect()
+        first = await self.read(reader)
+        self.assertEqual(first["text"], "hello")
+        writer.close()
+
+        reader, writer = await self.connect()
+        self.assertEqual(await self.read(reader), first)
+        writer.write(connection.frame({"type": "shown", "id": first["id"]}))
+        showing = asyncio.create_task(self.ipad.show("next", PNG))
+        page = await self.read(reader)
+        self.assertEqual(base64.b64decode(page["image"]), PNG)
+        writer.write(connection.frame({"type": "shown", "id": page["id"]}))
+        self.assertTrue(await showing)
+        self.assertFalse(self.ipad.outbox)
+
+    async def test_waiting_claude_gets_the_drawing(self):
+        reader, writer = await self.connect()
+        waiting = asyncio.create_task(self.ipad.wait_for_drawing(2))
+        await asyncio.sleep(0)
+        self.send_drawing(writer, ticked=["Yes"])
+        drawing = await waiting
+        self.assertEqual((drawing.page, drawing.on_reply, drawing.ticked), (2, True, ["Yes"]))
+        self.assertEqual(drawing.path.read_bytes(), PNG)
+        self.assertEqual(await self.read(reader), {"type": "received", "id": "d1"})
+        self.assertEqual((await self.read(reader))["text"], "Claude is looking")
+        self.assertEqual(self.unclaimed, [])
+
+    async def test_unclaimed_drawing_is_announced_and_queued(self):
+        reader, writer = await self.connect()
+        self.send_drawing(writer)
+        self.assertEqual((await self.read(reader))["type"], "received")
+        self.assertEqual((await self.read(reader))["text"], "Queued for Claude")
+        self.assertEqual(len(self.unclaimed), 1)
+        self.assertEqual(await self.ipad.wait_for_drawing(0), self.unclaimed[0])
+        self.assertIsNone(await self.ipad.wait_for_drawing(0))
+
+    async def test_snapshot(self):
+        self.assertIsNone(await self.ipad.snapshot())
+        reader, writer = await self.connect()
+        await asyncio.sleep(0.05)
+        asking = asyncio.create_task(self.ipad.snapshot())
+        request = await self.read(reader)
+        self.send_drawing(writer, type="snapshot", id=request["id"])
+        self.assertEqual((await asking).page, 2)
+        self.assertTrue(self.ipad.drawings.empty())
+
+
+if __name__ == "__main__":
+    unittest.main()
