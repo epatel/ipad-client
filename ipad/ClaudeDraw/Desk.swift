@@ -91,11 +91,12 @@ final class Desk: ObservableObject {
         closedQuestions.insert(question.id)
     }
 
+    /// All sessions to choose from. One that is not connected still has its pages.
+    var choices: [String] { sessions.connected.union(notebook.sessions).sorted() }
+
     func choose(_ session: String) {
-        notebook.update(notebook.current.id) {
-            $0.session = session
-            $0.isSent = false
-        }
+        notebook.open(session)
+        clearSeenArrival()
     }
 
     // MARK: Pages
@@ -110,20 +111,20 @@ final class Desk: ObservableObject {
 
     func turn(to index: Int) {
         notebook.turn(to: index)
+        clearSeenArrival()
+    }
+
+    private func clearSeenArrival() {
         if arrival == .page(notebook.current.id) { arrival = nil }
     }
 
     func openArrival() {
         switch arrival {
-        case .page(let id): open(id)
+        case .page(let id): notebook.show(id)
         case .web: browser.isOpen = true
         case nil: break
         }
         arrival = nil
-    }
-
-    private func open(_ id: Page.ID) {
-        if let index = notebook.pages.firstIndex(where: { $0.id == id }) { notebook.turn(to: index) }
     }
 
     func toggleNotes() {
@@ -163,10 +164,8 @@ final class Desk: ObservableObject {
         sending[id] = (notebook.current.id, target)
         sessions.send(message(.drawing, id: id.uuidString), to: target)
         statuses[target] = "Sending…"
-        notebook.update(notebook.current.id) {
-            $0.session = target
-            $0.isSent = true
-        }
+        notebook.open(target)  // a page without a session gets one now
+        notebook.update(notebook.current.id) { $0.isSent = true }
     }
 
     private func message(_ kind: Outgoing.Kind, id: String) -> Outgoing {
@@ -221,14 +220,14 @@ final class Desk: ObservableObject {
 
     /// Returns false if the user has deleted the page.
     private func draw(_ note: Page.Note, on page: UUID, replace: Bool) -> Bool {
-        guard notebook.pages.contains(where: { $0.id == page }) else { return false }
+        guard notebook.contains(page) else { return false }
         notebook.update(page) {
             let earlier = replace ? [] : ($0.notes ?? []).filter { $0.id != note.id }  // it can come twice
             $0.notes = earlier + [note]
             $0.hidesNotes = nil
         }
         if notebook.current.id != page {
-            if notebook.current.isUnsent { arrival = .page(page) } else { open(page) }
+            if notebook.current.isUnsent { arrival = .page(page) } else { notebook.show(page) }
         }
         return true
     }

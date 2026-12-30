@@ -134,5 +134,8 @@ the old version after a change, because simple web servers send no rule about ho
 - A page can arrive twice. The app recognises it by `id`.
 - A page, marks or a web page from Claude do not take the screen while there is unsent ink. A button
   offers them.
-- A page from Claude is never sent to another session unless the user picks that session.
+- A page from Claude is never sent to another session unless the user moves it there.
+- Each session has its own stack of pages. The session of the page on screen decides which stack is open,
+  so the two cannot disagree. Sessions that are gone stay in the menu as long as they have pages.
+- Pages without a session have no name in that menu. So they join the first session whose stack opens.
 - Pages are saved on the iPad, and every received drawing in `drawings/`, which is not in git.

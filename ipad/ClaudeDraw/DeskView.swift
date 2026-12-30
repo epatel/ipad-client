@@ -87,18 +87,31 @@ struct DeskView: View {
             Button("Web page", systemImage: "globe") { browser.isOpen = true }
         }
         Menu {
-            ForEach(desk.sessions.connected.sorted(), id: \.self) { name in
+            ForEach(desk.choices, id: \.self) { name in
+                let title = desk.sessions.connected.contains(name) ? name : "\(name) (not connected)"
                 Button { desk.choose(name) } label: {
-                    if name == desk.target { Label(name, systemImage: "checkmark") } else { Text(name) }
+                    if name == desk.target { Label(title, systemImage: "checkmark") } else { Text(title) }
                 }
             }
+            moveMenu
         } label: {
             Text(desk.target ?? "Session").lineLimit(1)
         }
-        .disabled(desk.sessions.connected.isEmpty)
+        .disabled(desk.choices.isEmpty)
         Button("Send") { desk.send() }
             .buttonStyle(.borderedProminent)
             .disabled(!desk.canSend)
+    }
+
+    @ViewBuilder private var moveMenu: some View {
+        let others = desk.sessions.connected.filter { $0 != notebook.current.session }.sorted()
+        if notebook.current.session != nil, !others.isEmpty {
+            Menu("Move this page to") {
+                ForEach(others, id: \.self) { name in
+                    Button(name) { notebook.moveCurrent(to: name) }
+                }
+            }
+        }
     }
 
     @ViewBuilder private var arrival: some View {

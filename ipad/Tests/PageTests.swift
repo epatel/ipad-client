@@ -90,6 +90,43 @@ final class PageTests: XCTestCase {
         XCTAssertNil(Notebook(folder: folder).current.content)
     }
 
+    func testEachSessionHasItsOwnPages() {
+        let notebook = self.notebook()
+        let line = ink([.zero, CGPoint(x: 9, y: 9)])
+        notebook.update(notebook.current.id) { $0.drawing = line }
+        let loose = notebook.current.id
+        notebook.open("a")  // drawn before there was a session: it joins the first one
+        XCTAssertEqual(notebook.current.id, loose)
+        XCTAssertEqual(notebook.current.session, "a")
+        notebook.addPaper()
+        notebook.update(notebook.current.id) { $0.drawing = line }
+        notebook.turn(to: 0)
+
+        notebook.open("b")
+        XCTAssertEqual(notebook.pages.count, 1)
+        XCTAssertTrue(notebook.current.isUntouchedPaper)
+        notebook.open("a")
+        XCTAssertEqual(notebook.current.id, loose)  // where the user left it
+        XCTAssertEqual(notebook.pages.count, 2)
+        XCTAssertEqual(notebook.sessions, ["a"])  // the empty page of b is gone
+
+        // Unsent ink stays on screen, and the page waits in its own stack.
+        let page = Page(content: .init(text: "hi"), session: "b")
+        XCTAssertFalse(notebook.add(page))
+        XCTAssertEqual(notebook.pages.count, 2)
+        notebook.show(page.id)
+        XCTAssertEqual(notebook.pages.map(\.id), [page.id])
+
+        notebook.moveCurrent(to: "a")
+        XCTAssertEqual(notebook.current.id, page.id)
+        XCTAssertEqual(notebook.pages.count, 3)
+        notebook.open("b")
+        notebook.removeAll()
+        XCTAssertEqual(notebook.current.session, "b")
+        notebook.open("a")
+        XCTAssertEqual(notebook.pages.count, 3)  // only the open stack was deleted
+    }
+
     func testMessages() throws {
         let id = UUID()
         let json = Data(#"{"type":"show","id":"\#(id.uuidString.lowercased())","text":"hi"}"#.utf8)
