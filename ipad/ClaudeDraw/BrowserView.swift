@@ -3,14 +3,20 @@ import WebKit
 
 /// The web page with a Capture button.
 struct BrowserView: View {
+    let desk: Desk
     @ObservedObject var browser: Browser
-    let onCapture: (Data) -> Void
 
     var body: some View {
         NavigationStack {
             WebView(view: browser.view)
                 .ignoresSafeArea(edges: .bottom)
-                .overlay(alignment: .top) { problem }
+                .overlay(alignment: .top) {
+                    VStack {
+                        QuestionsView(desk: desk)
+                        problem
+                    }
+                    .padding()
+                }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarLeading) { navigation }
@@ -21,7 +27,7 @@ struct BrowserView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Capture") {
                             Task {
-                                if let picture = await browser.capture() { onCapture(picture) }
+                                if let picture = await browser.capture() { desk.keepCapture(picture) }
                             }
                         }
                         .buttonStyle(.borderedProminent)
@@ -36,7 +42,6 @@ struct BrowserView: View {
                 .padding()
                 .foregroundStyle(.black)
                 .background(.yellow.opacity(0.9), in: RoundedRectangle(cornerRadius: 10))
-                .padding()
         }
     }
 

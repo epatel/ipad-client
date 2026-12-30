@@ -6,7 +6,7 @@ enum Incoming: Equatable {
     case draw(id: UUID, page: UUID, marks: [Mark], replace: Bool)
     case browse(id: UUID, url: URL, ports: [Int])
     case status(String)
-    case activity([ActivityStep], isWaiting: Bool)
+    case activity([ActivityStep], isWaiting: Bool, question: Question?)
     case received(id: UUID)
     case snapshot(id: String)
 }
@@ -19,7 +19,7 @@ struct ActivityStep: Decodable, Equatable {
 
 extension Incoming: Decodable {
     private enum Keys: String, CodingKey {
-        case type, id, text, image, marks, replace, url, ports, steps, waiting
+        case type, id, text, image, marks, replace, url, ports, steps, waiting, question
         case page = "page_id"
     }
 
@@ -50,7 +50,8 @@ extension Incoming: Decodable {
         case "activity":
             self = .activity(
                 try fields.decode([ActivityStep].self, forKey: .steps),
-                isWaiting: try fields.decode(Bool.self, forKey: .waiting)
+                isWaiting: try fields.decode(Bool.self, forKey: .waiting),
+                question: try fields.decodeIfPresent(Question.self, forKey: .question)
             )
         case "received":
             self = .received(id: try fields.decode(UUID.self, forKey: .id))

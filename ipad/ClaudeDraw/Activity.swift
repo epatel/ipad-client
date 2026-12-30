@@ -10,13 +10,16 @@ struct Activity: Equatable {
     /// The last one is going on now. Empty when Claude is not busy.
     let steps: [Step]
     let isWaiting: Bool
+    let question: Question?
 
-    init(_ steps: [ActivityStep], isWaiting: Bool) {
+    init(_ steps: [ActivityStep], isWaiting: Bool, question: Question?) {
         self.steps = steps.map { Step(text: $0.text, began: Date(timeIntervalSinceNow: -$0.age)) }
         self.isWaiting = isWaiting
+        self.question = question
     }
 
     var status: String? {
+        if question != nil { return "Claude needs you on the Mac" }
         if isWaiting { return "Claude is waiting for you" }
         return steps.isEmpty ? nil : "Claude is working"
     }

@@ -175,7 +175,11 @@ final class PageTests: XCTestCase {
         let json = Data(#"{"type":"activity","waiting":false,"steps":[{"text":"Reading","age":3.5}]}"#.utf8)
         XCTAssertEqual(
             try JSONDecoder().decode(Incoming.self, from: json),
-            .activity([.init(text: "Reading", age: 3.5)], isWaiting: false))
+            .activity([.init(text: "Reading", age: 3.5)], isWaiting: false, question: nil))
+        let asking = Data(#"{"type":"activity","waiting":false,"steps":[],"question":{"id":"abcde","tool":"Bash","about":"List files","details":"ls"}}"#.utf8)
+        XCTAssertEqual(
+            try JSONDecoder().decode(Incoming.self, from: asking),
+            .activity([], isWaiting: false, question: .init(id: "abcde", tool: "Bash", about: "List files", details: "ls")))
     }
 
     func testPairingLink() throws {

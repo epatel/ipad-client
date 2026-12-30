@@ -93,9 +93,11 @@ def start_web_server():
     class Server(http.server.ThreadingHTTPServer):
         address_family = socket.AF_INET6
 
-    server = Server(("::1", 0), WebPage)
+    with socket.create_server(("127.0.0.1", 0)) as probe:  # free there too, or the app reaches another program
+        port = probe.getsockname()[1]
+    server = Server(("::1", port), WebPage)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    return f"http://127.0.0.1:{server.server_address[1]}/"
+    return f"http://127.0.0.1:{port}/"
 
 
 def converse(claude, web):
@@ -107,7 +109,11 @@ def converse(claude, web):
     expected = "drawn on top of a page you showed. Ticked boxes: Yes, with everything, No."
     assert expected in about["text"] and picture["type"] == "image", about
     claude.call("report_progress", text="Checking your answer")
-    time.sleep(6)  # the UI test looks at it
+    claude.write({"method": "notifications/claude/channel/permission_request", "params": {
+        "request_id": "abcde", "tool_name": "Bash", "description": "Delete the old build",
+        "input_preview": json.dumps({"command": "rm -rf build", "description": "Delete the old build"}),
+    }})
+    time.sleep(8)  # the UI test looks at both
     assert "Drawn on page" in claude.call("draw_on_ipad", marks=MARKS)["content"][0]["text"]
     claude.call("open_web_page", url=web)
     about = claude.call("wait_for_drawing", timeout_minutes=1)["content"][0]["text"]

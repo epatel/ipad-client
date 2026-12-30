@@ -14,6 +14,7 @@ import os
 import pathlib
 import urllib.parse
 
+import anyio
 from mcp.server.fastmcp import FastMCP, Image
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.stdio import stdio_server
@@ -22,6 +23,7 @@ from mcp.types import JSONRPCMessage, JSONRPCNotification
 
 import bonjour
 import marks as drawn
+import permission
 from connection import Ipad
 
 MAX_PICTURE = 30 << 20
@@ -230,14 +232,17 @@ async def main():
     global outgoing
     server = mcp._mcp_server  # FastMCP has no public way to declare a channel
     options = server.create_initialization_options(
-        experimental_capabilities={"claude/channel": {}}
+        experimental_capabilities={"claude/channel": {}, "claude/channel/permission": {}}
     )
     project = pathlib.Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).name
     async with stdio_server() as (incoming, outgoing):
         port = await ipad.listen()
         advertisement = bonjour.advertise(project or "Claude", port)  # noqa: F841 - keep it alive
+        send, others = anyio.create_memory_object_stream(0)
         try:
-            await server.run(incoming, outgoing, options)
+            async with asyncio.TaskGroup() as tasks:
+                tasks.create_task(permission.watch(incoming, send, ipad.show_question))
+                await server.run(others, outgoing, options)
         finally:
             await ipad.close()
 

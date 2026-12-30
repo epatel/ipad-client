@@ -85,6 +85,7 @@ class Ipad:
         self.drawings = asyncio.Queue()
         self.waiters = 0
         self.steps = []  # what Claude is doing: (text, start time)
+        self.question = None  # what Claude Code asks permission for
         self.apps = set()  # a writer for each connected app
         self.outbox = collections.OrderedDict()  # id: message that no app has confirmed
         self.looked_at = None  # the drawing that Claude saw last
@@ -174,15 +175,22 @@ class Ipad:
     def _activity(self):
         now = time.monotonic()
         steps = [{"text": text, "age": round(now - began, 1)} for text, began in self.steps]
-        return {"type": "activity", "steps": steps, "waiting": self.waiters > 0}
+        activity = {"type": "activity", "steps": steps, "waiting": self.waiters > 0}
+        return activity | ({"question": self.question} if self.question else {})
 
     def _show_steps(self, steps):
         self.steps = steps[-MAX_STEPS:]
+        self.question = None  # Claude goes on, so it is answered
         self._broadcast(self._activity())
 
     def report(self, text):
         """Show the user what Claude is doing now, or that it has finished if the text is empty."""
         self._show_steps([*self.steps, (text, time.monotonic())] if text else [])
+
+    def show_question(self, question_id, tool, about, details):
+        """Show that Claude Code waits for a permission. It does not tell when the user has answered."""
+        self.question = {"id": question_id, "tool": tool, "about": about, "details": details}
+        self._broadcast(self._activity())
 
     async def _ask(self, futures, message):
         """Send a message and return the app's answer, or None if it does not come in time."""

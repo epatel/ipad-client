@@ -15,6 +15,7 @@ final class Desk: ObservableObject {
     @Published private(set) var arrival: Arrival?
     @Published private var statuses: [String: String] = [:]
     @Published private var activities: [String: Activity] = [:]
+    @Published private var closedQuestions: Set<Question.ID> = []
     private var key: Data?
     private var forwarding: AnyCancellable?
     /// Drawings that the Mac has not confirmed: message to page and session.
@@ -78,6 +79,17 @@ final class Desk: ObservableObject {
 
     /// What Claude is doing in the session of this page.
     var steps: [Activity.Step] { target.flatMap { activities[$0]?.steps } ?? [] }
+
+    var questions: [(session: String, question: Question)] {
+        activities.sorted { $0.key < $1.key }.compactMap { session, activity in
+            guard let question = activity.question, !closedQuestions.contains(question.id) else { return nil }
+            return (session, question)
+        }
+    }
+
+    func close(_ question: Question) {
+        closedQuestions.insert(question.id)
+    }
 
     func choose(_ session: String) {
         notebook.update(notebook.current.id) {
@@ -188,9 +200,9 @@ final class Desk: ObservableObject {
             confirm(id, to: session)
         case .status(let text):
             statuses[session] = text
-        case .activity(let steps, let isWaiting):
+        case .activity(let steps, let isWaiting, let question):
             statuses[session] = nil
-            activities[session] = Activity(steps, isWaiting: isWaiting)
+            activities[session] = Activity(steps, isWaiting: isWaiting, question: question)
         case .received(let id):
             sending[id] = nil
             statuses[session] = "Sent"

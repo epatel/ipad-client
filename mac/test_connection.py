@@ -118,6 +118,15 @@ class ConnectionTest(unittest.IsolatedAsyncioTestCase):
         await self.ipad.show("Done", None)
         self.assertEqual(await activity(reader), ([], False))
 
+    async def test_permission_question_is_shown_until_claude_goes_on(self):
+        reader, _ = await self.connect()
+        await self.read(reader, activity=True)
+        self.ipad.show_question("abcde", "Bash", "List files", "ls")
+        asked = {"id": "abcde", "tool": "Bash", "about": "List files", "details": "ls"}
+        self.assertEqual((await self.read(reader, activity=True))["question"], asked)
+        self.ipad.report("Going on")
+        self.assertNotIn("question", await self.read(reader, activity=True))
+
     async def test_unclaimed_drawing_is_announced_and_queued(self):
         reader, writer = await self.connect()
         self.send_drawing(writer)

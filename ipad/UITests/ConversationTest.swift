@@ -36,7 +36,11 @@ final class ConversationTest: XCTestCase {
         XCTAssertTrue(step.waitForExistence(timeout: 15))
         step.tap()
         XCTAssertTrue(app.staticTexts["Looking at your page"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["rm -rf build"].waitForExistence(timeout: 3))
+        XCTAssertEqual(status.label, "Claude needs you on the Mac")
         keep("progress")
+        app.buttons["Close this notice"].tap()
+        XCTAssertFalse(app.staticTexts["rm -rf build"].exists)
 
         // Now Claude draws on the page, and opens a web page.
         let hello = app.webViews.staticTexts["Hello from the Mac"]

@@ -15,6 +15,7 @@ flowchart LR
 - `mac/server.py`: the MCP tools `show_on_ipad`, `draw_on_ipad`, `open_web_page`, `report_progress`,
   `wait_for_drawing` and `get_drawing`.
 - `mac/connection.py`: accepts the app, queues drawings, and keeps pages until the app confirms them.
+- `mac/permission.py`: permission questions of Claude Code, to show on the iPad.
 - `mac/marks.py`: what Claude can draw, and its place on the page. `Mark.swift` draws it.
 - `mac/bonjour.py`: advertises the server through macOS itself, so nothing stays behind after a crash.
 - `mac/pairing.py`: the shared key and TLS. `mac/pair.py` shows the key as a QR code.
@@ -63,7 +64,7 @@ Each message is JSON after its length in 4 bytes, highest first. `image` is base
 | Mac to iPad | `snapshot` | `id`: asks for the page on screen |
 | iPad to Mac | `snapshot` | same fields as `drawing`, with the `id` of the request |
 | Mac to iPad | `status` | `text` for the toolbar |
-| Mac to iPad | `activity` | `steps` (each with `text` and `age` in seconds; the last is going on now), `waiting` (Claude waits for a drawing). Always the whole state, also right after `hello` |
+| Mac to iPad | `activity` | `steps` (each with `text` and `age` in seconds; the last is going on now), `waiting` (Claude waits for a drawing), `question` (optional: `id`, `tool`, `about` and `details` of a permission that Claude Code asks for). Always the whole state, also right after `hello` |
 
 The app is installed separately, so it can be older than the server. It skips messages it does not
 know. Add optional fields rather than change the meaning of one.
@@ -84,9 +85,13 @@ The app cannot see when Claude works, so it shows only what the server knows: th
 and what Claude says with `report_progress`. An answer on the iPad or `wait_for_drawing` ends it. If
 Claude stops without either, the app says after 10 minutes that there is no news.
 
-The server's instructions ask Claude to say on the iPad when it is blocked. That works only after a
-denial. While Claude Code shows a permission question on the Mac, Claude itself is paused and cannot
-tell, so the iPad does not show that yet.
+The server's instructions ask Claude to say on the iPad when it is blocked, for example after a denial.
+
+While Claude Code asks for a permission on the Mac, Claude is paused and cannot tell. So Claude Code itself
+sends the question to the server (`mac/permission.py`), because the server declares
+`claude/channel/permission`. That too needs the start flag for channels. Claude Code does not tell when the
+question is answered. So it disappears when Claude next uses the iPad, or when the user closes it. A channel
+may also answer with allow or deny. We do not: then a tap on the iPad could approve a command on the Mac.
 
 ## Dark mode
 

@@ -41,13 +41,14 @@ struct DeskView: View {
         .ignoresSafeArea(edges: .bottom)
         .overlay(alignment: .top) {
             VStack(spacing: 12) {
+                QuestionsView(desk: desk)
                 ActivityView(steps: desk.steps)
                 arrival
             }
             .padding(.top, 12)
         }
         .fullScreenCover(isPresented: $browser.isOpen) {
-            BrowserView(browser: browser) { desk.keepCapture($0) }
+            BrowserView(desk: desk, browser: browser)
         }
         .toolbar {
             ToolbarItemGroup(placement: .topBarLeading) { pageButtons }
