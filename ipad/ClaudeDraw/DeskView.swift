@@ -3,7 +3,6 @@ import SwiftUI
 struct DeskView: View {
     @ObservedObject var desk: Desk
     @ObservedObject private var browser: Browser
-    @State private var isRemovingAll = false
 
     init(desk: Desk) {
         self.desk = desk
@@ -58,9 +57,6 @@ struct DeskView: View {
             }
             ToolbarItemGroup(placement: .topBarTrailing) { sendButtons }
         }
-        .confirmationDialog("Delete all pages?", isPresented: $isRemovingAll) {
-            Button("Delete all pages", role: .destructive) { notebook.removeAll() }
-        }
     }
 
     @ViewBuilder private var pageButtons: some View {
@@ -72,7 +68,10 @@ struct DeskView: View {
         Button("New page", systemImage: "plus") { notebook.addPaper() }
         Menu("Delete", systemImage: "trash") {
             Button("Delete this page", role: .destructive) { notebook.removeCurrent() }
-            Button("Delete all pages…", role: .destructive) { isRemovingAll = true }
+            // Asks once more inside the menu: a dialog would point at the middle of the page, not at this button.
+            Menu("Delete all pages") {
+                Button("Yes, delete all \(notebook.pages.count) pages", role: .destructive) { notebook.removeAll() }
+            }
         }
         AppearanceButton()
     }
