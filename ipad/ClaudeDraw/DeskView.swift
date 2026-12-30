@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct DeskView: View {
-    let desk: Desk
+    @ObservedObject var desk: Desk
     @State private var isRemovingAll = false
 
     private var notebook: Notebook { desk.notebook }
@@ -16,11 +16,14 @@ struct DeskView: View {
     }
 
     private var pairing: some View {
-        ContentUnavailableView {
-            Label("Pair with your Mac", systemImage: "qrcode.viewfinder")
-        } description: {
+        VStack(spacing: 12) {
+            Image(systemName: "qrcode.viewfinder").font(.system(size: 56)).foregroundStyle(.secondary)
+            Text("Pair with your Mac").font(.title2.bold())
             Text("Run **make pair** in the ipad-client folder on the Mac.\nScan the code with the Camera app on this iPad, and tap the link.")
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
+        .padding()
     }
 
     private var paper: some View {

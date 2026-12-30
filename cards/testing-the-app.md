@@ -23,6 +23,15 @@ our code moves the content.
 
 ## On the iPad
 
+The app must run on iPadOS 16: the user's iPad is a first-generation 12.9-inch iPad Pro, which gets no
+later version. So do not use `@Observable` or other API from iPadOS 17. The simulators here are newer
+and do not show such a problem at run time, but the compiler does.
+
+`make device` lets the Xcode window install the app, with AppleScript. The command line tools can't:
+`devicectl` lists an iPad with iPadOS 16 as `unavailable`, and `xcodebuild test` refuses it with "Logic
+Testing Unavailable". `xcrun xctrace list devices` shows its real state. If it is "Unknown" there,
+unplug the iPad and plug it in again. The first time, Xcode copies about 3 GB of support files from it.
+
 A person must test these, because the simulator cannot show them:
 
 - Pencil pressure, tilt and palm rejection, and scrolling and ticking with a finger

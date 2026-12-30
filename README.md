@@ -5,7 +5,7 @@ and Claude answers on the iPad with text and pictures that you can draw on.
 
 ## Set up once
 
-You need a Mac with Xcode, `uv` and Claude Code, and an iPad with iPadOS 17 or later.
+You need a Mac with Xcode, `uv` and Claude Code, and an iPad with iPadOS 16 or later.
 
 1. Clone this repo, and choose the team that signs the app. The team ID is on
    [developer.apple.com/account](https://developer.apple.com/account) under Membership details:
@@ -15,8 +15,10 @@ You need a Mac with Xcode, `uv` and Claude Code, and an iPad with iPadOS 17 or l
    ```
 
    If Xcode says that the app's ID is taken, add a line `APP_ID = <an ID of your own>`.
-2. Connect the iPad by USB, and turn on Developer Mode in its settings, under Privacy & Security.
-3. `make device` builds the app and installs it on the iPad.
+2. Connect the iPad by USB, and unlock it and trust the Mac. Turn on Developer Mode in its settings, under
+   Privacy & Security.
+3. `make device` builds the app and installs it on the iPad, through Xcode's window. With a free Apple
+   developer team the app works for 7 days. Then run this again.
 4. `make pair` shows a QR code. Scan it with the iPad's Camera app and tap the link. Allow the app to
    find devices on the local network.
 5. `make install` makes the iPad available to Claude Code in all your projects. Keep the folder,

@@ -1,24 +1,28 @@
+import Combine
 import Foundation
-import Observation
 import PencilKit
 
 /// Connects the notebook with the Claude sessions.
-@MainActor @Observable
-final class Desk {
+@MainActor
+final class Desk: ObservableObject {
     let notebook = Notebook()
     let sessions = Sessions()
-    private(set) var isPaired: Bool
+    @Published private(set) var isPaired: Bool
     /// The latest page from Claude that came while the user was drawing.
-    private(set) var newPage: Page.ID?
-    private var statuses: [String: String] = [:]
-    @ObservationIgnored private var key: Data?
+    @Published private(set) var newPage: Page.ID?
+    @Published private var statuses: [String: String] = [:]
+    private var key: Data?
+    private var forwarding: AnyCancellable?
     /// Drawings that the Mac has not confirmed: message to page and session.
-    @ObservationIgnored private var sending: [UUID: (page: UUID, session: String)] = [:]
-    @ObservationIgnored private var layouts: [UUID: PageLayout] = [:]
+    private var sending: [UUID: (page: UUID, session: String)] = [:]
+    private var layouts: [UUID: PageLayout] = [:]
 
     init() {
         key = Pairing.load()
         isPaired = key != nil
+        // A view that watches the desk must also see changes in its parts.
+        forwarding = notebook.objectWillChange.merge(with: sessions.objectWillChange)
+            .sink { [weak self] in self?.objectWillChange.send() }
         sessions.onMessage = { [weak self] in self?.received($1, from: $0) }
         sessions.onLost = { [weak self] in self?.lost($0) }
     }

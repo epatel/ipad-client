@@ -1,14 +1,14 @@
+import Combine
 import Foundation
-import Observation
 
 /// The pages, each saved in a file of its own. There is always at least one.
-@MainActor @Observable
-final class Notebook {
-    private(set) var pages: [Page] = []
-    private(set) var index = 0
-    @ObservationIgnored private let folder: URL
-    @ObservationIgnored private var unsaved: Set<UUID> = []
-    @ObservationIgnored private var saving: Task<Void, Never>?
+@MainActor
+final class Notebook: ObservableObject {
+    @Published private(set) var pages: [Page] = []
+    @Published private(set) var index = 0
+    private let folder: URL
+    private var unsaved: Set<UUID> = []
+    private var saving: Task<Void, Never>?
 
     init(folder: URL = .applicationSupportDirectory.appending(path: "pages")) {
         self.folder = folder

@@ -1,15 +1,15 @@
+import Combine
 import Foundation
 import Network
-import Observation
 
 /// All Claude sessions on the network. Each one is known by the name of its project folder.
-@MainActor @Observable
-final class Sessions {
-    private(set) var connected: Set<String> = []
-    @ObservationIgnored var onMessage: (String, Incoming) -> Void = { _, _ in }
-    @ObservationIgnored var onLost: (String) -> Void = { _ in }
-    @ObservationIgnored private var links: [String: Link] = [:]
-    @ObservationIgnored private var browser: NWBrowser?
+@MainActor
+final class Sessions: ObservableObject {
+    @Published private(set) var connected: Set<String> = []
+    var onMessage: (String, Incoming) -> Void = { _, _ in }
+    var onLost: (String) -> Void = { _ in }
+    private var links: [String: Link] = [:]
+    private var browser: NWBrowser?
 
     func start(key: Data) {
         guard browser == nil else { return }

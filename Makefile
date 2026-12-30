@@ -25,17 +25,14 @@ select:
 SIMULATOR ?= iPad Pro 13-inch (M5)
 XCODEBUILD := xcodebuild -quiet -project ipad/ClaudeDraw.xcodeproj -scheme ClaudeDraw -derivedDataPath ipad/build
 TEST_APP := $(XCODEBUILD) test -destination 'platform=iOS Simulator,name=$(SIMULATOR)'
-APP := ipad/build/Build/Products/Debug-iphoneos/ClaudeDraw.app
 
 start:
 	claude --dangerously-load-development-channels server:ipad
 
+# Through Xcode's window, because the command line tools can't install on iPadOS 16.
 device:
 	[ -f ipad/Signing.local.xcconfig ] || { echo "First choose your signing team: see README.md"; exit 1; }
-	IPAD=$${DEVICE:-$$(xcrun devicectl list devices | grep 'iPad' | grep -v unavailable | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | head -1)}; \
-	[ -n "$$IPAD" ] || { echo "No iPad found. Connect it by USB, unlock it and trust this Mac."; exit 1; }; \
-	$(XCODEBUILD) build -destination 'generic/platform=iOS' -allowProvisioningUpdates && \
-	xcrun devicectl device install app --device "$$IPAD" $(APP)
+	osascript ipad/run-on-ipad.applescript "$$(xcode-select -p | sed 's|/Contents/.*||')" "$(CURDIR)/ipad/ClaudeDraw.xcodeproj"
 
 pair:
 	uv run --quiet --script mac/pair.py $(if $(NEW),--new)
