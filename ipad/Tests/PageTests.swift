@@ -59,7 +59,7 @@ final class PageTests: XCTestCase {
         let area = PagePicture.area(of: page, layout: layout)
         XCTAssertLessThan(area.height, layout.height)
         XCTAssertTrue(area.contains(page.drawing.bounds))
-        XCTAssertNotNil(UIImage(data: PagePicture.data(of: page, layout: layout)))
+        XCTAssertNotNil(UIImage(data: PagePicture.data(of: page, layout: layout, isDark: false)))
     }
 
     func testPageFromClaudeReplacesOnlyUntouchedPaper() {
@@ -113,11 +113,11 @@ final class PageTests: XCTestCase {
 
         var page = Page()
         let layout = PageLayout(nil)
-        let blank = PagePicture.data(of: page, layout: layout)
+        let blank = PagePicture.data(of: page, layout: layout, isDark: false)
         page.notes = [.init(id: id, marks: marks)]
-        XCTAssertNotEqual(PagePicture.data(of: page, layout: layout), blank)
+        XCTAssertNotEqual(PagePicture.data(of: page, layout: layout, isDark: false), blank)
         page.hidesNotes = true
-        XCTAssertEqual(PagePicture.data(of: page, layout: layout), blank)
+        XCTAssertEqual(PagePicture.data(of: page, layout: layout, isDark: false), blank)
         XCTAssertFalse(page.isUnsent, "marks from Claude are not something to send")
     }
 
@@ -131,9 +131,9 @@ final class PageTests: XCTestCase {
             renderer.fill(CGRect(x: 0, y: 0, width: 100, height: 50))
         }
         let page = Page(content: .init(text: "", image: white.pngData()))
-        let plain = PagePicture.data(of: page, layout: PageLayout(page.content))
-        let framed = PagePicture.data(of: page, layout: PageLayout(page.content, framesPicture: true))
-        XCTAssertEqual(plain, PagePicture.data(of: Page(), layout: PageLayout(nil)), "white on white cannot be seen")
+        let plain = PagePicture.data(of: page, layout: PageLayout(page.content), isDark: false)
+        let framed = PagePicture.data(of: page, layout: PageLayout(page.content, framesPicture: true), isDark: false)
+        XCTAssertEqual(plain, PagePicture.data(of: Page(), layout: PageLayout(nil), isDark: false), "white on white cannot be seen")
         XCTAssertNotEqual(framed, plain)
     }
 
@@ -143,10 +143,32 @@ final class PageTests: XCTestCase {
         var pictures: [Data] = []
         for style in [UIUserInterfaceStyle.light, .dark] {
             UITraitCollection(userInterfaceStyle: style).performAsCurrent {
-                pictures.append(PagePicture.data(of: page, layout: layout))
+                pictures.append(PagePicture.data(of: page, layout: layout, isDark: style == .dark))
             }
         }
         XCTAssertEqual(pictures[0], pictures[1])
+    }
+
+    func testClaudeSeesInkOnAPictureAsTheUserDoes() throws {
+        let size = CGSize(width: 100, height: 50)
+        let gray = UIGraphicsImageRenderer(size: size).image { renderer in
+            UIColor.gray.setFill()
+            renderer.fill(CGRect(origin: .zero, size: size))
+        }
+        let page = Page(content: .init(text: "", image: gray.pngData()), drawing: ink([.init(x: 200, y: 200), .init(x: 800, y: 200)]))
+        func brightnessOfInk(isDark: Bool) throws -> CGFloat {
+            let data = PagePicture.data(of: page, layout: PageLayout(page.content), isDark: isDark)
+            let picture = try XCTUnwrap(UIImage(data: data)?.cgImage)
+            let scale = CGFloat(picture.width) / PageLayout.width
+            let point = try XCTUnwrap(picture.cropping(to: CGRect(x: 500 * scale, y: 200 * scale, width: 1, height: 1)))
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1), format: format)
+            let bytes = try XCTUnwrap(renderer.image { _ in UIImage(cgImage: point).draw(at: .zero) }.cgImage?.dataProvider?.data as Data?)
+            return CGFloat(bytes[0]) / 255
+        }
+        XCTAssertLessThan(try brightnessOfInk(isDark: false), 0.4)
+        XCTAssertGreaterThan(try brightnessOfInk(isDark: true), 0.6)
     }
 
     func testActivityMessage() throws {

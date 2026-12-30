@@ -84,11 +84,16 @@ The app cannot see when Claude works, so it shows only what the server knows: th
 and what Claude says with `report_progress`. An answer on the iPad or `wait_for_drawing` ends it. If
 Claude stops without either, the app says after 10 minutes that there is no news.
 
+The server's instructions ask Claude to say on the iPad when it is blocked. That works only after a
+denial. While Claude Code shows a permission question on the Mac, Claude itself is paused and cannot
+tell, so the iPad does not show that yet.
+
 ## Dark mode
 
 The app follows the iPad until the user chooses light or dark in it (`Appearance.swift`). PencilKit shows black ink in white then, and page text uses `UIColor.label`.
-Two things stay light: the picture for Claude, and a page with a picture on it, because white ink on a
-light picture cannot be seen.
+So does the paper around a picture. The picture for Claude is light, but with a picture on the page it is as
+the user sees it (`PagePicture.data`): white ink on a dark capture must not arrive in black. A black or white
+pen can be hard to see on a picture of the same color, and changes when the user changes the mode.
 
 ## Marks from Claude
 

@@ -43,6 +43,8 @@ mcp = FastMCP(
         "not waiting: call wait_for_drawing to get the drawing, and answer with show_on_ipad. "
         "They look at the iPad, not at the terminal. So when an answer takes more than a few seconds, call "
         "report_progress before each step of the work. "
+        "If you cannot go on, such as when an action is denied or needs their approval at the computer, "
+        "say so with show_on_ipad: what stopped, why, and what they can do. "
         "Writing by hand is slow, so when you need an answer, offer checkboxes they can tick "
         "instead of asking them to write. Ask one thing at a time. When a picture says it better, "
         "such as a preview or a diagram, show that and let them mark changes on it. "

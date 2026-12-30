@@ -1,5 +1,11 @@
 # ipad-client
 
+[![License: MIT](https://img.shields.io/github/license/epatel/ipad-client)](LICENSE)
+![iPadOS 16 or later](https://img.shields.io/badge/iPadOS-16%2B-black?logo=apple)
+![Python 3.13 or later](https://img.shields.io/badge/Python-3.13%2B-3776AB?logo=python&logoColor=white)
+![Swift 5](https://img.shields.io/badge/Swift-5-F05138?logo=swift&logoColor=white)
+![MCP server](https://img.shields.io/badge/MCP-server-D9541F)
+
 Talk with Claude Code by drawing on an iPad with an Apple Pencil. Write or sketch, press **Send**,
 and Claude answers on the iPad with text and pictures that you can draw on.
 
@@ -45,7 +51,7 @@ time you press Send. In this folder, `make start` does it for you.
   to draw on and send. The globe button goes back to the web page.
 - After Send, a panel shows what Claude is doing. Tap it to see the earlier steps.
 - The moon button switches to dark mode, and the sun button back. Hold it to follow the iPad's setting,
-  as at first. Pages with a picture stay light.
+  as at first.
 - Drawings from all projects are saved in `drawings/` in this folder.
 - `make pair NEW=1` makes a new key, for example if someone else saw the QR code.
 - To remove it from your projects: `make uninstall`

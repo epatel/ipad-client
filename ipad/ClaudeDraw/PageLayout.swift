@@ -23,8 +23,11 @@ struct PageLayout {
     private static let margin: CGFloat = 60
     private static let writingRoom: CGFloat = 500
 
+    static let paper = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.11, alpha: 1) : .white }
+
     private(set) var checkboxes: [Checkbox] = []
     private(set) var height = Self.minHeight
+    private(set) var hasPicture = false
     private var items: [Item] = []
     private var y = Self.margin
     private let framesPicture: Bool
@@ -75,6 +78,7 @@ struct PageLayout {
         guard picture.size.width > 0, picture.size.height > 0 else { return }
         if y > Self.margin { y += 20 }
         let room = CGSize(width: Self.width - 2 * Self.margin, height: Self.minHeight - 2 * Self.margin)
+        hasPicture = true
         let scale = min(room.width / picture.size.width, room.height / picture.size.height)
         let size = CGSize(width: picture.size.width * scale, height: picture.size.height * scale)
         items.append(.picture(picture, CGRect(origin: CGPoint(x: (Self.width - size.width) / 2, y: y), size: size)))

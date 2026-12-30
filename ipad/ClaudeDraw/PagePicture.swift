@@ -10,11 +10,12 @@ enum PagePicture {
     private static let maxWhole = PageLayout.minHeight * 1.5  // a page up to this height is sent whole
     private static let context: CGFloat = 300  // shown above and below the marks on a tall page
 
-    /// Always light, also in dark mode: that is easier to read for Claude.
-    static func data(of page: Page, layout: PageLayout) -> Data {
-        let light = UITraitCollection(userInterfaceStyle: .light)
+    /// Light, also in dark mode, because that is easier to read for Claude. But with a picture on the page it
+    /// is as the user sees it: PencilKit shows black ink in white when it is dark, and that matters on a picture.
+    static func data(of page: Page, layout: PageLayout, isDark: Bool) -> Data {
+        let style = UITraitCollection(userInterfaceStyle: isDark && layout.hasPicture ? .dark : .light)
         var data = Data()
-        light.performAsCurrent { data = draw(page, layout: layout, format: .init(for: light)) }
+        style.performAsCurrent { data = draw(page, layout: layout, format: .init(for: style)) }
         return data
     }
 
@@ -26,7 +27,7 @@ enum PagePicture {
         format.preferredRange = .standard
         let size = CGSize(width: floor(area.width * scale), height: floor(area.height * scale))
         let image = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
-            UIColor.white.setFill()
+            PageLayout.paper.setFill()
             renderer.fill(CGRect(origin: .zero, size: size))
             renderer.cgContext.scaleBy(x: scale, y: scale)
             renderer.cgContext.translateBy(x: -area.minX, y: -area.minY)

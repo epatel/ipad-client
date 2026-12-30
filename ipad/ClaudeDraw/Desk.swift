@@ -163,7 +163,7 @@ final class Desk: ObservableObject {
         let area = PagePicture.area(of: page, layout: layout)
         return Outgoing(
             type: kind, id: id,
-            image: PagePicture.data(of: page, layout: layout),
+            image: PagePicture.data(of: page, layout: layout, isDark: Appearance.isDark),
             page: notebook.index + 1,
             onReply: page.content != nil && page.capturedFrom == nil,
             ticked: layout.ticked(page),

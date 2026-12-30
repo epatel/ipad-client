@@ -6,6 +6,12 @@ enum Appearance: String, CaseIterable {
 
     static let key = "appearance"
 
+    /// What the user sees now, also when the app follows the iPad.
+    @MainActor static var isDark: Bool {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        return windows.first?.traitCollection.userInterfaceStyle == .dark
+    }
+
     var style: UIUserInterfaceStyle {
         switch self {
         case .automatic: return .unspecified
