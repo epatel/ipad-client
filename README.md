@@ -5,6 +5,8 @@
 ![Python 3.13 or later](https://img.shields.io/badge/Python-3.13%2B-3776AB?logo=python&logoColor=white)
 ![Swift 5](https://img.shields.io/badge/Swift-5-F05138?logo=swift&logoColor=white)
 ![MCP server](https://img.shields.io/badge/MCP-server-D9541F)
+[![Code health](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/epatel/ipad-client/badges/aihealth.json)](https://github.com/epatel/ai-health)
+[![Made with Claude](https://img.shields.io/badge/made_with-Claude-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
 
 Talk with Claude Code by drawing on an iPad with an Apple Pencil. Write or sketch, press **Send**,
 and Claude answers on the iPad with text and pictures that you can draw on.
