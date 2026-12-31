@@ -48,6 +48,8 @@ time you press Send. In this folder, `make start` does it for you.
 - The Pencil draws. Fingers scroll and zoom. Both tick checkboxes.
 - Several Claude sessions can use the iPad at the same time. Each has its own stack of pages, and the
   name next to Send shows whose is open. Tap it to open another one, or to move the page there.
+- The template button puts a background on the page: dots, a grid, lines, a phone, a browser and more.
+  You can change it later, and your ink stays.
 - Claude can draw on your page too, in orange. The eye button hides and shows that.
 - Claude can open a web page, also one that runs on your Mac. **Capture** makes a page of what you see,
   to draw on and send. The globe button goes back to the web page.

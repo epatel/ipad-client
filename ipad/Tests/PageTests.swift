@@ -208,6 +208,40 @@ final class PageTests: XCTestCase {
         XCTAssertGreaterThan(try brightnessOfInk(isDark: true), 0.6)
     }
 
+    func testTemplates() throws {
+        let layout = PageLayout(nil)
+        var pictures: Set<Data> = [PagePicture.data(of: Page(), layout: layout, isDark: false)]
+        for template in Template.allCases {
+            let picture = PagePicture.data(of: Page(template: template), layout: layout, isDark: false)
+            pictures.insert(picture)
+            XCTAssertNotNil(UIImage(systemName: template.symbol), template.symbol)
+            let attachment = XCTAttachment(data: picture, uniformTypeIdentifier: "public.png")
+            attachment.name = template.rawValue
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        XCTAssertEqual(pictures.count, Template.allCases.count + 1, "Claude sees each template")
+        let saved = try JSONEncoder().encode(Page(template: .phone))
+        XCTAssertEqual(try JSONDecoder().decode(Page.self, from: saved).template, .phone)
+        let old = Data(String(decoding: saved, as: UTF8.self).replacingOccurrences(of: "\"phone\"", with: "\"dottedGrid\"").utf8)
+        XCTAssertEqual(try JSONDecoder().decode(Page.self, from: old).template, .grid, "a removed template")
+    }
+
+    func testChoosingATemplate() {
+        let notebook = notebook()
+        notebook.update(notebook.current.id) { $0.drawing = ink([.zero, CGPoint(x: 9, y: 9)]) }
+        notebook.use(.grid)
+        XCTAssertEqual(notebook.pages.count, 1)
+        XCTAssertEqual(notebook.current.drawing.strokes.count, 1, "the ink stays")
+        notebook.addPaper()
+        notebook.use(.phone)
+        _ = notebook.add(Page(content: .init(text: "hi")))
+        XCTAssertEqual(notebook.pages.map(\.template), [.grid, .phone, nil], "Claude does not replace a chosen template")
+        notebook.use(.dots)
+        XCTAssertEqual(notebook.pages.count, 4, "a page with text gets no template, but a new page does")
+        XCTAssertEqual(notebook.current.template, .dots)
+    }
+
     func testActivityMessage() throws {
         let json = Data(#"{"type":"activity","waiting":false,"steps":[{"text":"Reading","age":3.5}]}"#.utf8)
         XCTAssertEqual(

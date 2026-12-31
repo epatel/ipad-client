@@ -221,21 +221,24 @@ class PageLayer: UIView {
 final class SheetView: PageLayer {
     private(set) var page: UUID?
     private var ticked: Set<Int> = []
+    private var template: Template?
     private var layout: PageLayout?
 
     var pageHeight: CGFloat { layout?.height ?? PageLayout.minHeight }
 
     func show(_ page: Page, layout: PageLayout) {
-        guard self.page != page.id || ticked != page.ticked else { return }
+        let isSame = self.page == page.id && ticked == page.ticked
+        guard !isSame || template != page.template else { return }
         self.page = page.id
         self.layout = layout
         ticked = page.ticked
+        template = page.template
         backgroundColor = PageLayout.paper
         setNeedsDisplay()
     }
 
     override func drawPage() {
-        layout?.draw(ticked: ticked)
+        layout?.draw(ticked: ticked, on: template)
     }
 }
 

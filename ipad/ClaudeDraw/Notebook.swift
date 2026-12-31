@@ -82,6 +82,17 @@ final class Notebook: ObservableObject {
         insert(Page(session: current.session))
     }
 
+    /// Sets the background of the current page. A page with text or a picture has no room for one,
+    /// so then it comes on a new page.
+    func use(_ template: Template?) {
+        guard template != current.template else { return }
+        guard current.content == nil else { return insert(Page(session: current.session, template: template)) }
+        update(currentID) {
+            $0.template = template
+            $0.isSent = false
+        }
+    }
+
     /// A page that the user made, which belongs on screen at once.
     func insert(_ page: Page) {
         all.append(page)

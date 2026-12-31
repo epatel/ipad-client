@@ -105,7 +105,8 @@ struct PageLayout {
     // MARK: Drawing
 
     /// Draws everything but the ink in the current graphics context.
-    func draw(ticked: Set<Int>) {
+    func draw(ticked: Set<Int>, on template: Template?) {
+        template?.draw(height: height)
         for item in items {
             switch item {
             case .text(let text, let frame):

@@ -79,6 +79,13 @@ know. Add optional fields rather than change the meaning of one.
 - A page that is much taller than the screen is sent as the part around the marks. Otherwise the text
   would get too small to read.
 
+## Templates
+
+A template (`Template.swift`) is a background that the user chooses for a page, saved by its name with the
+page. It is not ink. `PageLayout.draw` draws it below everything else, so Claude sees it too, in gray.
+A page with text or a picture gets none, because they would overlap: choosing one there makes a new page.
+A page with a template but no ink is not untouched paper, so a page from Claude does not replace it.
+
 ## What Claude is doing
 
 The app cannot see when Claude works, so it shows only what the server knows: that Claude got a drawing,

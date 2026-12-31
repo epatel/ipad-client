@@ -27,9 +27,10 @@ struct Page: Codable, Identifiable {
     var hidesNotes: Bool?
     /// The address, if this is a capture of a web page.
     var capturedFrom: String?
+    var template: Template?
 
     enum CodingKeys: String, CodingKey {
-        case id, created, content, session, drawing, isSent, notes, hidesNotes, capturedFrom
+        case id, created, content, session, drawing, isSent, notes, hidesNotes, capturedFrom, template
         case ticked = "tapped"  // its name in pages that are saved already
     }
 
@@ -37,5 +38,5 @@ struct Page: Codable, Identifiable {
     /// A capture can be sent as it is.
     var isUnsent: Bool { (hasMarks || capturedFrom != nil) && !isSent }
     var visibleMarks: [Mark] { hidesNotes == true ? [] : (notes ?? []).flatMap(\.marks) }
-    var isUntouchedPaper: Bool { content == nil && !hasMarks && notes == nil }
+    var isUntouchedPaper: Bool { content == nil && !hasMarks && notes == nil && template == nil }
 }

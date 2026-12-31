@@ -66,6 +66,7 @@ struct DeskView: View {
         Button("Next page", systemImage: "chevron.right") { desk.turn(to: notebook.index + 1) }
             .disabled(notebook.index == notebook.pages.count - 1)
         Button("New page", systemImage: "plus") { notebook.addPaper() }
+        TemplateMenu(notebook: notebook)
         Menu("Delete", systemImage: "trash") {
             Button("Delete this page", role: .destructive) { notebook.removeCurrent() }
             // Asks once more inside the menu: a dialog would point at the middle of the page, not at this button.

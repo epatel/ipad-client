@@ -31,7 +31,7 @@ enum PagePicture {
             renderer.fill(CGRect(origin: .zero, size: size))
             renderer.cgContext.scaleBy(x: scale, y: scale)
             renderer.cgContext.translateBy(x: -area.minX, y: -area.minY)
-            layout.draw(ticked: page.ticked)
+            layout.draw(ticked: page.ticked, on: page.template)
             page.drawing.image(from: area, scale: scale).draw(in: area)
             page.visibleMarks.forEach { $0.draw() }
         }
