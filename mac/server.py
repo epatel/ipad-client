@@ -15,6 +15,7 @@ import pathlib
 import urllib.parse
 
 import anyio
+import pydantic
 from mcp.server.fastmcp import FastMCP, Image
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.stdio import stdio_server
@@ -27,6 +28,7 @@ import permission
 from connection import Ipad
 
 MAX_PICTURE = 30 << 20
+MAX_GROUP = 12
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 PICTURE_STARTS = (b"\x89PNG", b"\xff\xd8\xff")  # PNG, JPEG
 NOT_CONNECTED = (
@@ -50,6 +52,7 @@ mcp = FastMCP(
         "Writing by hand is slow, so when you need an answer, offer checkboxes they can tick "
         "instead of asking them to write. Ask one thing at a time. When a picture says it better, "
         "such as a preview or a diagram, show that and let them mark changes on it. "
+        "For several pictures that belong together, use show_group_on_ipad. They can send several pages at once too. "
         "To answer right where they drew, use draw_on_ipad. To look at a web page or an app you are "
         "building together, use open_web_page: they navigate, capture what they see and draw on it. "
         "Read marks as edits: a circle or tick picks, a cross-out removes, an arrow moves. If you are not "
@@ -60,14 +63,14 @@ mcp = FastMCP(
 outgoing = None  # stream to Claude Code, set while running
 
 
-async def announce(drawing):
-    """Tell Claude about a drawing nobody was waiting for."""
+async def announce(drawings):
+    """Tell Claude about drawings nobody was waiting for."""
     note = JSONRPCNotification(
         jsonrpc="2.0",
         method="notifications/claude/channel",
         params={
             "content": "The user pressed Send on the iPad. Call wait_for_drawing to see the drawing.",
-            "meta": {"page": str(drawing.page)},
+            "meta": {"page": ", ".join(str(drawing.page) for drawing in drawings)},
         },
     )
     await outgoing.send(SessionMessage(JSONRPCMessage(note)))
@@ -128,8 +131,49 @@ async def show_on_ipad(text: str = "", image_path: str = "") -> str:
     return f"Not shown yet: it will appear when the iPad connects. {NOT_CONNECTED}"
 
 
+class GroupPage(pydantic.BaseModel):
+    text: str = pydantic.Field("", description="As in show_on_ipad, above the picture. Keep it short.")
+    image_path: str = pydantic.Field("", description="Absolute path of a PNG or JPEG on this computer.")
+
+
 @mcp.tool()
-async def draw_on_ipad(marks: list[drawn.Mark], replace: bool = False) -> str:
+async def show_group_on_ipad(pages: list[GroupPage]) -> str:
+    """Show several pictures or texts that belong together, each on its own page, such as the screens of an app.
+
+    The user sees the first page, steps through the others with a button that says "2 of 4". They can draw on all of
+    them and send them together. wait_for_drawing then returns all pages that they sent.
+
+    Args:
+        pages: 2 to 12 pages, in order. Say on the first one what you want to know.
+    """
+    if not 2 <= len(pages) <= MAX_GROUP:
+        raise ToolError(f"Give 2 to {MAX_GROUP} pages. For one page, use show_on_ipad.")
+    if not all(page.text.strip() or page.image_path for page in pages):
+        raise ToolError("Give each page a text, a picture or both.")
+    contents = [
+        (page.text, await asyncio.to_thread(read_picture, page.image_path) if page.image_path else None)
+        for page in pages
+    ]
+    if await ipad.show_group(contents):
+        return f"{len(pages)} pages shown on the iPad."
+    return f"Not all shown yet: the rest will appear when the iPad connects. {NOT_CONNECTED}"
+
+
+def seen_page(number):
+    """The page to draw on, among those that Claude saw last."""
+    if not ipad.looked_at:
+        raise ToolError("Look at a page first, with wait_for_drawing or get_drawing.")
+    if not number and len(ipad.looked_at) == 1:
+        return ipad.looked_at[0]
+    for drawing in ipad.looked_at:
+        if drawing.page == number:
+            return drawing
+    numbers = ", ".join(str(drawing.page) for drawing in ipad.looked_at)
+    raise ToolError(f"Say which page to draw on. You saw last: {numbers}.")
+
+
+@mcp.tool()
+async def draw_on_ipad(marks: list[drawn.Mark], replace: bool = False, page: int = 0) -> str:
     """Draw on the page of the user that you saw last, on top of their ink and in your own color.
 
     Use it to answer in place: point at something, circle it, correct it, complete a sketch,
@@ -143,16 +187,15 @@ async def draw_on_ipad(marks: list[drawn.Mark], replace: bool = False) -> str:
     Args:
         marks: What to draw.
         replace: First remove everything that you drew on this page before.
+        page: The number of the page. Needed only if you got several pages together.
     """
-    page = ipad.looked_at
-    if not page:
-        raise ToolError("Look at a page first, with wait_for_drawing or get_drawing.")
-    answer = await ipad.draw(page.page_id, [drawn.for_app(mark, page.top) for mark in marks], replace)
+    seen = seen_page(page)
+    answer = await ipad.draw(seen.page_id, [drawn.for_app(mark, seen.top) for mark in marks], replace)
     if not answer:
         return f"Not drawn yet: it will appear when the iPad connects. {NOT_CONNECTED}"
     if answer.get("missing"):
         raise ToolError("The user has deleted that page.")
-    return f"Drawn on page {page.page}."
+    return f"Drawn on page {seen.page}."
 
 
 @mcp.tool()
@@ -199,6 +242,7 @@ async def report_progress(text: str) -> str:
 async def wait_for_drawing(timeout_minutes: float = 10) -> list:
     """Wait for the user to press Send on the iPad, and return their drawing.
 
+    They can send several pages together: then you get all of them, in order.
     Returns at once if a drawing is already queued. If the work after it takes a while, tell the user
     with report_progress. If it times out and the user is
     still drawing, call it again.
@@ -206,10 +250,14 @@ async def wait_for_drawing(timeout_minutes: float = 10) -> list:
     Args:
         timeout_minutes: How long to wait, up to 25.
     """
-    drawing = await ipad.wait_for_drawing(max(0, min(timeout_minutes, 25)) * 60)
-    if drawing:
-        more = f" {ipad.drawings.qsize()} more queued." if ipad.drawings.qsize() else ""
-        return [describe(drawing) + more, Image(path=drawing.path)]
+    drawings = await ipad.wait_for_drawing(max(0, min(timeout_minutes, 25)) * 60)
+    if drawings:
+        answer = [part for drawing in drawings for part in (describe(drawing), Image(path=drawing.path))]
+        if len(drawings) > 1:
+            answer[0] = f"{len(drawings)} pages, sent together. {answer[0]}"
+        if ipad.drawings.qsize():
+            answer[0] += f" {ipad.drawings.qsize()} more queued."
+        return answer
     if ipad.is_connected:
         return ["Nothing was sent yet. The app is still open."]
     return [f"Nothing was sent. {NOT_CONNECTED}"]

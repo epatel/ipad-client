@@ -15,18 +15,38 @@ enum PagePicture {
     static func data(of page: Page, layout: PageLayout, isDark: Bool) -> Data {
         let style = UITraitCollection(userInterfaceStyle: isDark && layout.hasPicture ? .dark : .light)
         var data = Data()
-        style.performAsCurrent { data = draw(page, layout: layout, format: .init(for: style)) }
+        style.performAsCurrent { data = encode(draw(page, layout: layout, format: .init(for: style))) }
         return data
     }
 
-    private static func draw(_ page: Page, layout: PageLayout, format: UIGraphicsImageRendererFormat) -> Data {
+    /// The top of the page, small, as the user sees it.
+    static func thumbnail(of page: Page, layout: PageLayout, isDark: Bool) -> UIImage {
+        let style = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+        let area = CGRect(x: 0, y: 0, width: PageLayout.width, height: PageLayout.minHeight)
+        var image = UIImage()
+        style.performAsCurrent { image = draw(page, layout: layout, format: .init(for: style), area: area, scale: 0.4) }
+        return image
+    }
+
+    private static func encode(_ image: UIImage) -> Data {
+        if let png = image.pngData(), png.count <= maxPNG { return png }
+        return image.jpegData(compressionQuality: 0.85) ?? Data()
+    }
+
+    private static func draw(_ page: Page, layout: PageLayout, format: UIGraphicsImageRendererFormat) -> UIImage {
         let area = area(of: page, layout: layout)
         let scale = min(maxScale, longSide / max(area.width, area.height))
+        return draw(page, layout: layout, format: format, area: area, scale: scale)
+    }
+
+    private static func draw(
+        _ page: Page, layout: PageLayout, format: UIGraphicsImageRendererFormat, area: CGRect, scale: CGFloat
+    ) -> UIImage {
         format.scale = 1
         format.opaque = true
         format.preferredRange = .standard
         let size = CGSize(width: floor(area.width * scale), height: floor(area.height * scale))
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+        return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
             PageLayout.paper.setFill()
             renderer.fill(CGRect(origin: .zero, size: size))
             renderer.cgContext.scaleBy(x: scale, y: scale)
@@ -35,8 +55,6 @@ enum PagePicture {
             page.drawing.image(from: area, scale: scale).draw(in: area)
             page.visibleMarks.forEach { $0.draw() }
         }
-        if let png = image.pngData(), png.count <= maxPNG { return png }
-        return image.jpegData(compressionQuality: 0.85) ?? Data()
     }
 
     /// The whole page, or the part around the marks when the page is so tall that text would get too small.

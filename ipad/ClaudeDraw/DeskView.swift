@@ -3,6 +3,7 @@ import SwiftUI
 struct DeskView: View {
     @ObservedObject var desk: Desk
     @ObservedObject private var browser: Browser
+    @State private var isChoosingPages = false
 
     init(desk: Desk) {
         self.desk = desk
@@ -34,7 +35,7 @@ struct DeskView: View {
 
     private var paper: some View {
         PaperView(
-            page: notebook.current, layout: desk.layout(notebook.current), showsTools: !browser.isOpen,
+            page: notebook.current, layout: desk.layout(notebook.current), showsTools: !browser.isOpen && !isChoosingPages,
             onDraw: { desk.drew($0, on: $1) }, onToggle: { desk.toggle($0, on: $1) }
         )
         .ignoresSafeArea(edges: .bottom)
@@ -46,9 +47,11 @@ struct DeskView: View {
             }
             .padding(.top, 12)
         }
+        .overlay(alignment: .topTrailing) { GroupStepper(desk: desk).padding(10) }
         .fullScreenCover(isPresented: $browser.isOpen) {
             BrowserView(desk: desk, browser: browser)
         }
+        .sheet(isPresented: $isChoosingPages) { SendSeveralView(desk: desk) }
         .toolbar {
             ToolbarItemGroup(placement: .topBarLeading) { pageButtons }
             ToolbarItem(placement: .principal) {
@@ -99,6 +102,8 @@ struct DeskView: View {
             Text(desk.target ?? "Session").lineLimit(1)
         }
         .disabled(desk.choices.isEmpty)
+        Button("Send several pages", systemImage: "square.stack") { isChoosingPages = true }
+            .disabled(!desk.canSendSeveral)
         Button("Send") { desk.send() }
             .buttonStyle(.borderedProminent)
             .disabled(!desk.canSend)

@@ -1,6 +1,13 @@
 import Foundation
 import PencilKit
 
+/// The place of a page among pages that were sent together, in either direction.
+struct PageGroup: Codable, Equatable {
+    let id: UUID
+    let index: Int  // from 1
+    let count: Int
+}
+
 /// A sheet to draw on. A page from Claude also has a text or a picture under the ink.
 struct Page: Codable, Identifiable {
     struct Content: Codable, Equatable {
@@ -28,9 +35,11 @@ struct Page: Codable, Identifiable {
     /// The address, if this is a capture of a web page.
     var capturedFrom: String?
     var template: Template?
+    /// Set if Claude sent it together with other pages.
+    var group: PageGroup?
 
     enum CodingKeys: String, CodingKey {
-        case id, created, content, session, drawing, isSent, notes, hidesNotes, capturedFrom, template
+        case id, created, content, session, drawing, isSent, notes, hidesNotes, capturedFrom, template, group
         case ticked = "tapped"  // its name in pages that are saved already
     }
 

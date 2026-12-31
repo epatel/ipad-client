@@ -38,8 +38,8 @@ class ConnectionTest(unittest.IsolatedAsyncioTestCase):
         connection.CONFIRM_SECONDS = 0.3
         self.unclaimed = []
 
-        async def on_unclaimed(drawing):
-            self.unclaimed.append(drawing)
+        async def on_unclaimed(drawings):
+            self.unclaimed.append(drawings)
 
         self.ipad = connection.Ipad(on_unclaimed)
         self.port = await self.ipad.listen()
@@ -91,7 +91,7 @@ class ConnectionTest(unittest.IsolatedAsyncioTestCase):
         waiting = asyncio.create_task(self.ipad.wait_for_drawing(2))
         await asyncio.sleep(0)
         self.send_drawing(writer, ticked=["Yes"])
-        drawing = await waiting
+        [drawing] = await waiting
         self.assertEqual((drawing.page, drawing.on_reply, drawing.ticked), (2, True, ["Yes"]))
         self.assertEqual(drawing.path.read_bytes(), PNG)
         self.assertEqual(await self.read(reader), {"type": "received", "id": "d1"})
@@ -136,6 +136,33 @@ class ConnectionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.ipad.wait_for_drawing(0), self.unclaimed[0])
         self.assertIsNone(await self.ipad.wait_for_drawing(0))
 
+    async def test_pages_sent_together_arrive_together(self):
+        def send(writer, index):
+            self.send_drawing(writer, id=f"d{index}", page=index, group={"id": "g", "index": index, "count": 2})
+
+        reader, writer = await self.connect()
+        send(writer, 1)
+        await asyncio.sleep(0.05)
+        writer.close()  # before the second page
+        reader, writer = await self.connect()
+        send(writer, 2)
+        await asyncio.sleep(0.05)
+        self.assertTrue(self.ipad.drawings.empty(), "the first page was not confirmed, so it comes again")
+        send(writer, 1)
+        self.assertEqual([(await self.read(reader))["id"] for _ in range(2)], ["d1", "d2"])
+        self.assertEqual([drawing.page for drawing in await self.ipad.wait_for_drawing(1)], [1, 2])
+        self.assertEqual(len(self.unclaimed), 1)
+
+    async def test_group_of_pages_is_shown_in_order(self):
+        reader, writer = await self.connect()
+        showing = asyncio.create_task(self.ipad.show_group([("one", PNG), ("two", None)]))
+        pages = [await self.read(reader) for _ in range(2)]
+        self.assertEqual([(page["text"], page["group"]["index"]) for page in pages], [("one", 1), ("two", 2)])
+        self.assertEqual(pages[0]["group"] | {"index": 2}, pages[1]["group"])
+        for page in pages:
+            writer.write(connection.frame({"type": "shown", "id": page["id"]}))
+        self.assertTrue(await showing)
+
     async def test_marks_go_to_the_page_as_it_was_seen(self):
         mark = marks.Path(type="arrow", points=[[1, 2], [3, 4]])
         self.assertEqual(marks.for_app(mark, 100), {"kind": "arrow", "points": [[1, 102], [3, 104]]})
@@ -144,7 +171,7 @@ class ConnectionTest(unittest.IsolatedAsyncioTestCase):
         await self.read(reader)
         await self.read(reader)
         await self.ipad.wait_for_drawing(1)
-        self.assertEqual((self.ipad.looked_at.page_id, self.ipad.looked_at.top), ("p1", 100))
+        self.assertEqual((self.ipad.looked_at[0].page_id, self.ipad.looked_at[0].top), ("p1", 100))
 
     async def test_tunnel_reaches_only_opened_ports(self):
         async def web(reader, writer):

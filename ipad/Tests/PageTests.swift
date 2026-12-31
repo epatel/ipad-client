@@ -242,6 +242,40 @@ final class PageTests: XCTestCase {
         XCTAssertEqual(notebook.current.template, .dots)
     }
 
+    func testGroupFromClaude() throws {
+        let group = UUID()
+        func page(_ index: Int) -> Page {
+            Page(content: .init(text: "\(index)"), session: "a", group: .init(id: group, index: index, count: 3))
+        }
+        let json = Data(#"{"type":"show","id":"\#(group.uuidString)","text":"hi","group":{"id":"\#(group.uuidString)","index":2,"count":3}}"#.utf8)
+        XCTAssertEqual(
+            try JSONDecoder().decode(Incoming.self, from: json),
+            .show(id: group, text: "hi", image: nil, group: .init(id: group, index: 2, count: 3)))
+
+        let notebook = notebook()
+        let line = ink([.zero, CGPoint(x: 9, y: 9)])
+        let first = page(1), second = page(2)
+        XCTAssertTrue(notebook.add(first))
+        notebook.addBehind(second)
+        notebook.addBehind(second)
+        notebook.addBehind(page(3))
+        XCTAssertEqual(notebook.current.id, first.id, "the first page stays on screen")
+        XCTAssertEqual(notebook.pages.map(\.group?.index), [1, 2, 3])
+
+        notebook.update(second.id) { $0.drawing = line }
+        notebook.addPaper()
+        let paper = notebook.current.id
+        notebook.update(paper) { $0.drawing = line }
+        XCTAssertEqual(notebook.unsentTogether, [second.id, paper])
+        notebook.show(first.id)
+        XCTAssertEqual(notebook.unsentTogether, [second.id], "only the group on screen")
+
+        XCTAssertNil(notebook.pageInGroup(at: -1))
+        XCTAssertEqual(notebook.pageInGroup(at: 1), second.id)
+        notebook.turn(to: 2)
+        XCTAssertNil(notebook.pageInGroup(at: 1), "the paper after it is not in the group")
+    }
+
     func testActivityMessage() throws {
         let json = Data(#"{"type":"activity","waiting":false,"steps":[{"text":"Reading","age":3.5}]}"#.utf8)
         XCTAssertEqual(

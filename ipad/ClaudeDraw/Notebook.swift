@@ -113,6 +113,27 @@ final class Notebook: ObservableObject {
         return true
     }
 
+    /// Adds a later page of a group from Claude. The first page is the one that comes on screen.
+    func addBehind(_ page: Page) {
+        guard !contains(page.id) else { return }  // sent twice
+        all.append(page)
+        changed(page.id)
+    }
+
+    /// A page of the group on screen, counted from the current page.
+    func pageInGroup(at distance: Int) -> Page.ID? {
+        guard let group = current.group?.id else { return nil }
+        let ids = pages.filter { $0.group?.id == group }.map(\.id)
+        guard let place = ids.firstIndex(of: currentID), ids.indices.contains(place + distance) else { return nil }
+        return ids[place + distance]
+    }
+
+    /// What the user probably wants to send together: the group on screen, or else all that was not sent.
+    var unsentTogether: Set<Page.ID> {
+        let group = current.group?.id
+        return Set(pages.filter { $0.isUnsent && (group == nil || $0.group?.id == group) }.map(\.id))
+    }
+
     func removeCurrent() {
         let removed = current, stack = pages, position = index
         let rest = stack.filter { $0.id != removed.id }

@@ -2,7 +2,7 @@ import Foundation
 
 /// What the Mac sends. The Mac side is mac/connection.py.
 enum Incoming: Equatable {
-    case show(id: UUID, text: String, image: Data?)
+    case show(id: UUID, text: String, image: Data?, group: PageGroup? = nil)
     case draw(id: UUID, page: UUID, marks: [Mark], replace: Bool)
     case browse(id: UUID, url: URL, ports: [Int])
     case status(String)
@@ -19,7 +19,7 @@ struct ActivityStep: Decodable, Equatable {
 
 extension Incoming: Decodable {
     private enum Keys: String, CodingKey {
-        case type, id, text, image, marks, replace, url, ports, steps, waiting, question
+        case type, id, text, image, marks, replace, url, ports, steps, waiting, question, group
         case page = "page_id"
     }
 
@@ -30,7 +30,8 @@ extension Incoming: Decodable {
             self = .show(
                 id: try fields.decode(UUID.self, forKey: .id),
                 text: try fields.decode(String.self, forKey: .text),
-                image: try fields.decodeIfPresent(Data.self, forKey: .image)
+                image: try fields.decodeIfPresent(Data.self, forKey: .image),
+                group: try fields.decodeIfPresent(PageGroup.self, forKey: .group)
             )
         case "draw":
             self = .draw(
@@ -81,9 +82,10 @@ struct Outgoing: Encodable {
     var top: Double?
     var height: Double?
     var capturedFrom: String?
+    var group: PageGroup?
 
     enum CodingKeys: String, CodingKey {
-        case type, id, port, missing, image, page, ticked, top, height
+        case type, id, port, missing, image, page, ticked, top, height, group
         case pageID = "page_id"
         case capturedFrom = "captured_from"
         case onReply = "on_reply"

@@ -56,8 +56,9 @@ class Claude:
         result = self.request("tools/call", {"name": tool, "arguments": arguments})
         about = result["content"][0]["text"]
         print(f"{tool}: {about}", flush=True)
-        if "Saved as " in about:
-            self.saved.append(pathlib.Path(about.split("Saved as ")[1].split(". ")[0]))
+        for part in result["content"]:
+            if "Saved as " in part.get("text", ""):
+                self.saved.append(pathlib.Path(part["text"].split("Saved as ")[1].split(". ")[0]))
         return result
 
 
@@ -119,6 +120,20 @@ def converse(claude, web):
     about = claude.call("wait_for_drawing", timeout_minutes=1)["content"][0]["text"]
     assert f"a capture of the web page {web}" in about, about
     claude.call("open_web_page", url=web)
+    converse_in_groups(claude)
+
+
+def converse_in_groups(claude):
+    about = claude.call("wait_for_drawing", timeout_minutes=2)["content"][0]["text"]  # the user is ready for it
+    last = int(about.split(".")[0].removeprefix("Page "))  # pages of earlier tests can come before it
+    first, third = last + 1, last + 3
+    shown = claude.call("show_group_on_ipad", pages=[{"text": f"Screen {name}\n[ ] Good"} for name in "ABC"])
+    assert "3 pages shown" in shown["content"][0]["text"], shown
+    parts = claude.call("wait_for_drawing", timeout_minutes=1)["content"]
+    texts = [part["text"] for part in parts if part["type"] == "text"]
+    assert len(parts) == 4 and f"2 pages, sent together. Page {first}," in texts[0] and f"Page {third}," in texts[1], texts
+    assert claude.call("draw_on_ipad", marks=MARKS[:1]).get("isError"), "it must say which page"
+    assert f"Drawn on page {third}" in claude.call("draw_on_ipad", marks=MARKS[:1], page=third)["content"][0]["text"]
 
 
 def main(ui_test):

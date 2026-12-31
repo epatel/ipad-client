@@ -12,7 +12,7 @@ flowchart LR
 
 ## Parts
 
-- `mac/server.py`: the MCP tools `show_on_ipad`, `draw_on_ipad`, `open_web_page`, `report_progress`,
+- `mac/server.py`: the MCP tools `show_on_ipad`, `show_group_on_ipad`, `draw_on_ipad`, `open_web_page`, `report_progress`,
   `wait_for_drawing` and `get_drawing`.
 - `mac/connection.py`: accepts the app, queues drawings, and keeps pages until the app confirms them.
 - `mac/permission.py`: permission questions of Claude Code, to show on the iPad.
@@ -55,11 +55,11 @@ Each message is JSON after its length in 4 bytes, highest first. `image` is base
 |---|---|---|
 | iPad to Mac | `hello` | the first message. The Mac then sends what is in its outbox |
 | iPad to Mac | `tunnel` | `port`: also a first message. After it the connection carries plain bytes to that port |
-| Mac to iPad | `show` | `id`, `text`, `image` (optional): a new page |
+| Mac to iPad | `show` | `id`, `text`, `image` (optional), `group` (optional): a new page |
 | Mac to iPad | `draw` | `id`, `page_id`, `replace`, `marks` (each with `kind`, `points` in page units, and `text`) |
 | Mac to iPad | `browse` | `id`, `url`, `ports` (on the Mac, to make available through tunnels) |
 | iPad to Mac | `shown` | `id` of a `show`, `draw` or `browse`, and `missing` if the page is deleted. The Mac then forgets it |
-| iPad to Mac | `drawing` | `id`, `image` (PNG, or JPEG when that is much smaller), `page`, `on_reply` (drawn on a page from Claude), `ticked` (labels of ticked boxes, absent if the page has none), `page_id`, `top` and `height` (the part of the page in the picture), `captured_from` (address, for a capture of a web page) |
+| iPad to Mac | `drawing` | `id`, `image` (PNG, or JPEG when that is much smaller), `page`, `on_reply` (drawn on a page from Claude), `ticked` (labels of ticked boxes, absent if the page has none), `page_id`, `top` and `height` (the part of the page in the picture), `captured_from` (address, for a capture of a web page), `group` (optional) |
 | Mac to iPad | `received` | `id` of the drawing |
 | Mac to iPad | `snapshot` | `id`: asks for the page on screen |
 | iPad to Mac | `snapshot` | same fields as `drawing`, with the `id` of the request |
@@ -78,6 +78,17 @@ know. Add optional fields rather than change the meaning of one.
 - Ink never ticks a box. So the ticks in the picture and `ticked` always agree.
 - A page that is much taller than the screen is sent as the part around the marks. Otherwise the text
   would get too small to read.
+
+## Groups
+
+Pages that are sent together, in either direction, are separate messages with a `group`: `id`, `index`
+(from 1) and `count`. So an older app or server still gets every page, only not as a group.
+
+- From Claude, only the first page may come on screen. The others go behind it,
+  and `GroupStepper.swift` steps through them.
+- From the user, the Mac keeps the pages of a group until all are there, and confirms none before that. If
+  the connection is lost halfway, it forgets them, and the app marks all as not sent.
+- `Ipad.drawings` and `looked_at` hold lists. After a group, `draw_on_ipad` needs the page number.
 
 ## Templates
 

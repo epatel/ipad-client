@@ -80,15 +80,15 @@ def keep_alive(writer):
 
 class Ipad:
     def __init__(self, on_unclaimed):
-        """on_unclaimed(drawing) is awaited when Send is pressed and nobody waits."""
+        """on_unclaimed(drawings) is awaited when Send is pressed and nobody waits."""
         self.on_unclaimed = on_unclaimed
-        self.drawings = asyncio.Queue()
+        self.drawings = asyncio.Queue()  # lists of drawings that were sent together
         self.waiters = 0
         self.steps = []  # what Claude is doing: (text, start time)
         self.question = None  # what Claude Code asks permission for
         self.apps = set()  # a writer for each connected app
         self.outbox = collections.OrderedDict()  # id: message that no app has confirmed
-        self.looked_at = None  # the drawing that Claude saw last
+        self.looked_at = []  # the drawings that Claude saw last
         self.web_ports = set()  # ports on this Mac that the app may reach
         self.confirmations = {}  # id: future
         self.snapshots = {}  # id: future
@@ -124,12 +124,13 @@ class Ipad:
 
     async def _talk(self, reader, writer):
         self.apps.add(writer)
+        groups = collections.defaultdict(dict)  # incomplete ones: id: {index: message}
         try:
             writer.write(frame(self._activity()))
             for message in list(self.outbox.values()):
                 writer.write(frame(message))
             while True:
-                await self._received(await read_message(reader), writer)
+                await self._received(await read_message(reader), writer, groups)
         finally:
             self.apps.discard(writer)
 
@@ -146,7 +147,7 @@ class Ipad:
             await asyncio.gather(upload, return_exceptions=True)
             web_writer.close()
 
-    async def _received(self, message, writer):
+    async def _received(self, message, writer, groups):
         match message["type"]:
             case "shown":
                 self.outbox.pop(message["id"], None)
@@ -154,13 +155,32 @@ class Ipad:
             case "snapshot":
                 self._resolve(self.snapshots, message["id"], save(message))
             case "drawing":
-                drawing = save(message)
-                claimed = self.waiters > 0
-                self.drawings.put_nowait(drawing)
-                writer.write(frame({"type": "received", "id": message["id"]}))
-                if not claimed:
-                    self._broadcast({"type": "status", "text": "Queued for Claude"})
-                    await self.on_unclaimed(drawing)
+                if messages := self._complete(message, groups):
+                    await self._sent(messages, writer)
+
+    @staticmethod
+    def _complete(message, groups):
+        """The messages that were sent together, or None if more of them must come."""
+        group = message.get("group")
+        if not group:
+            return [message]
+        messages = groups[group["id"]]
+        messages[group["index"]] = message
+        if len(messages) < group["count"]:
+            return None
+        del groups[group["id"]]
+        return [messages[index] for index in sorted(messages)]
+
+    async def _sent(self, messages, writer):
+        """Pages are confirmed only when all have come, so that after a lost connection none is missing."""
+        drawings = [save(message) for message in messages]
+        claimed = self.waiters > 0
+        self.drawings.put_nowait(drawings)
+        for message in messages:
+            writer.write(frame({"type": "received", "id": message["id"]}))
+        if not claimed:
+            self._broadcast({"type": "status", "text": "Queued for Claude"})
+            await self.on_unclaimed(drawings)
 
     @staticmethod
     def _resolve(futures, key, result):
@@ -210,11 +230,19 @@ class Ipad:
         self.outbox[message["id"]] = message
         return await self._ask(self.confirmations, message)
 
-    async def show(self, text, image):
+    async def show(self, text, image, group=None):
         page = {"type": "show", "text": text}
         if image:
             page["image"] = base64.b64encode(image).decode()
+        if group:
+            page["group"] = group
         return await self._deliver(page)
+
+    async def show_group(self, pages):
+        """Show pages that belong together, each a text and an image. Return whether all have arrived."""
+        group = {"id": str(uuid.uuid4()), "count": len(pages)}
+        showing = [self.show(*page, group | {"index": index}) for index, page in enumerate(pages, 1)]
+        return all(await asyncio.gather(*showing))
 
     async def draw(self, page_id, marks, replace):
         return await self._deliver({"type": "draw", "page_id": page_id, "marks": marks, "replace": replace})
@@ -229,16 +257,16 @@ class Ipad:
         if not self.is_connected:
             return None
         drawing = await self._ask(self.snapshots, {"type": "snapshot", "id": str(uuid.uuid4())})
-        self.looked_at = drawing or self.looked_at
+        self.looked_at = [drawing] if drawing else self.looked_at
         return drawing
 
     async def wait_for_drawing(self, timeout):
-        """Return the next sent drawing, or None on timeout."""
-        drawing = await self._next_drawing(timeout) if self.drawings.empty() else self.drawings.get_nowait()
-        if drawing:
-            self.looked_at = drawing
-            self.report("Looking at your page")
-        return drawing
+        """Return the drawings that were sent together, or None on timeout."""
+        drawings = await self._next_drawing(timeout) if self.drawings.empty() else self.drawings.get_nowait()
+        if drawings:
+            self.looked_at = drawings
+            self.report("Looking at your page" if len(drawings) == 1 else f"Looking at your {len(drawings)} pages")
+        return drawings
 
     async def _next_drawing(self, timeout):
         self.waiters += 1

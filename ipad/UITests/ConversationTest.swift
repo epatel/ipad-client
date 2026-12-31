@@ -70,6 +70,31 @@ final class ConversationTest: XCTestCase {
         keep("light again")
         dark.press(forDuration: 1)
         app.buttons["Same as iPad"].tap()
+        try sendPagesTogether(app, at)
+    }
+
+    /// Claude shows three pages together, and the user sends two of them together.
+    private func sendPagesTogether(_ app: XCUIApplication, _ at: (Double, Double) -> XCUICoordinate) throws {
+        app.buttons["New page"].tap()
+        let place = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ / [0-9]+'")).firstMatch
+        let last = try XCTUnwrap(Int(place.label.components(separatedBy: " / ")[1]))
+        at(200, 700).press(forDuration: 0.05, thenDragTo: at(800, 900))
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.staticTexts["\(last + 1) / \(last + 3)"].waitForExistence(timeout: 15))
+        at(200, 700).press(forDuration: 0.05, thenDragTo: at(800, 900))
+        XCTAssertFalse(app.buttons["Back in group"].isEnabled)
+        app.buttons["Forward in group"].tap()
+        XCTAssertTrue(app.staticTexts["2 of 3"].waitForExistence(timeout: 5))
+        app.buttons["Forward in group"].tap()
+        at(200, 900).press(forDuration: 0.05, thenDragTo: at(800, 700))
+        keep("page of a group")
+        app.buttons["Send several pages"].tap()
+        let sendTwo = app.buttons["Send 2"]
+        XCTAssertTrue(sendTwo.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Page \(last + 3)"].isSelected)
+        keep("send several")
+        sendTwo.tap()
+        XCTAssertTrue(app.buttons["Hide Claude's marks"].waitForExistence(timeout: 15))
     }
 
     private func keep(_ name: String) {

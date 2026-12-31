@@ -92,6 +92,11 @@ final class Desk: ObservableObject {
         return sessions.connected.contains(target) && notebook.current.isUnsent
     }
 
+    var canSendSeveral: Bool {
+        guard let target else { return false }
+        return sessions.connected.contains(target) && notebook.pages.count > 1
+    }
+
     var status: String {
         guard let target else {
             return sessions.connected.isEmpty ? "Looking for Claude…" : "Choose a session"
@@ -135,6 +140,11 @@ final class Desk: ObservableObject {
 
     func turn(to index: Int) {
         notebook.turn(to: index)
+        clearSeenArrival()
+    }
+
+    func show(_ id: Page.ID) {
+        notebook.show(id)
         clearSeenArrival()
     }
 
@@ -183,23 +193,38 @@ final class Desk: ObservableObject {
     }
 
     func send() {
-        guard canSend, let target else { return }
-        let id = UUID()
-        sending[id] = (notebook.current.id, target)
-        sessions.send(message(.drawing, id: id.uuidString), to: target)
-        statuses[target] = "Sending…"
-        notebook.open(target)  // a page without a session gets one now
-        notebook.update(notebook.current.id) { $0.isSent = true }
+        guard canSend else { return }
+        send([notebook.current])
     }
 
-    private func message(_ kind: Outgoing.Kind, id: String) -> Outgoing {
-        let page = notebook.current
+    /// Sends pages of the open stack together, in the order of the stack.
+    func send(_ chosen: Set<Page.ID>) {
+        guard canSendSeveral else { return }
+        send(notebook.pages.filter { chosen.contains($0.id) })
+    }
+
+    private func send(_ pages: [Page]) {
+        guard let target, !pages.isEmpty else { return }
+        let group = UUID()
+        for (index, page) in pages.enumerated() {
+            let id = UUID()
+            var message = message(.drawing, id: id.uuidString, page: page)
+            if pages.count > 1 { message.group = PageGroup(id: group, index: index + 1, count: pages.count) }
+            sending[id] = (page.id, target)
+            sessions.send(message, to: target)
+        }
+        statuses[target] = "Sending…"
+        notebook.open(target)  // a page without a session gets one now
+        for page in pages { notebook.update(page.id) { $0.isSent = true } }
+    }
+
+    private func message(_ kind: Outgoing.Kind, id: String, page: Page) -> Outgoing {
         let layout = layout(page)
         let area = PagePicture.area(of: page, layout: layout)
         return Outgoing(
             type: kind, id: id,
             image: PagePicture.data(of: page, layout: layout, isDark: Appearance.isDark),
-            page: notebook.index + 1,
+            page: (notebook.pages.firstIndex { $0.id == page.id } ?? 0) + 1,
             onReply: page.content != nil && page.capturedFrom == nil,
             ticked: layout.ticked(page),
             pageID: page.id, top: area.minY, height: area.height,
@@ -211,9 +236,8 @@ final class Desk: ObservableObject {
 
     private func received(_ message: Incoming, from session: String) {
         switch message {
-        case .show(let id, let text, let image):
-            let page = Page(id: id, content: .init(text: text, image: image), session: session)
-            if !notebook.add(page) { arrival = .page(id) }
+        case .show(let id, let text, let image, let group):
+            show(Page(id: id, content: .init(text: text, image: image), session: session, group: group))
             confirm(id, to: session)
         case .draw(let id, let page, let marks, let replace):
             let isDrawn = draw(.init(id: id, marks: marks), on: page, replace: replace)
@@ -230,7 +254,15 @@ final class Desk: ObservableObject {
             sending[id] = nil
             statuses[session] = "Sent"
         case .snapshot(let id):
-            sessions.send(self.message(.snapshot, id: id), to: session)
+            sessions.send(self.message(.snapshot, id: id, page: notebook.current), to: session)
+        }
+    }
+
+    private func show(_ page: Page) {
+        if let group = page.group, group.index > 1 {
+            notebook.addBehind(page)
+        } else if !notebook.add(page) {
+            arrival = .page(page.id)
         }
     }
 
