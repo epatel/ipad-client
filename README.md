@@ -51,6 +51,8 @@ time you press Send. In this folder, `make start` does it for you.
 - Claude can draw on your page too, in orange. The eye button hides and shows that.
 - Claude can open a web page, also one that runs on your Mac. **Capture** makes a page of what you see,
   to draw on and send. The globe button goes back to the web page.
+  The compass button opens it in Safari. A page that runs on your Mac works there for about half a
+  minute after you leave the app. Put the two apps side by side to use it for longer.
 - After Send, a panel shows what Claude is doing. Tap it to see the earlier steps.
 - When Claude Code asks for a permission on the Mac, the iPad shows what it asks. You answer on the Mac.
 - The moon button switches to dark mode, and the sun button back. Hold it to follow the iPad's setting,

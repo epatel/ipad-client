@@ -13,6 +13,10 @@ final class Browser: NSObject, ObservableObject, WKUIDelegate, WKNavigationDeleg
     let view = WKWebView()
     @Published private(set) var visit: Visit?
     @Published var isOpen = false
+    /// The page on screen, or the one that was asked for if nothing loaded.
+    var address: URL? { view.url ?? visit?.url }
+    /// The user went to Safari with a page that may need the tunnels.
+    private(set) var isInSafari = false
     /// Why the page on screen is not the one that was asked for.
     @Published private(set) var problem: String?
     private let tunnels = Tunnels()
@@ -65,6 +69,16 @@ final class Browser: NSObject, ObservableObject, WKUIDelegate, WKNavigationDeleg
     func connect() {
         guard let visit else { return }
         tunnels.keep(visit.ports) { [weak self] in self?.findMac(visit) }
+    }
+
+    func openInSafari() {
+        guard let address else { return }
+        isInSafari = visit?.ports.isEmpty == false
+        UIApplication.shared.open(address)
+    }
+
+    func returned() {
+        isInSafari = false
     }
 
     func disconnect() {

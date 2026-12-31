@@ -57,6 +57,13 @@ final class ConversationTest: XCTestCase {
         app.buttons["Send"].tap()
         // Claude opens the page again, which has changed.
         XCTAssertTrue(app.webViews.staticTexts["Visit 2"].waitForExistence(timeout: 15))
+        // Safari reaches the Mac through the app, which is in the background then.
+        app.buttons["Open in Safari"].tap()
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        XCTAssertTrue(safari.webViews.staticTexts["Hello from the Mac"].waitForExistence(timeout: 20))
+        keep("Safari")
+        app.activate()
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
         app.buttons["Close"].tap()
         light.tap()
         XCTAssertTrue(dark.waitForExistence(timeout: 5))

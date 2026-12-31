@@ -117,6 +117,9 @@ only to ports that Claude opened with `open_web_page`, and nothing new is open t
 A tunnel keeps its port as long as the web page needs it. Do not make a new one for a port before the
 old one is gone: it fails without an error, and the web view then keeps showing the old page.
 
+Safari uses the same tunnels after "Open in Safari". iPadOS suspends the app soon after it leaves the
+screen, so `Desk.sleep` asks for extra time then (about 30 seconds). Side by side, the tunnels stay.
+
 The app clears the browser's saved copies each time Claude opens a page. Otherwise the user would see
 the old version after a change, because simple web servers send no rule about how long a copy is good.
 

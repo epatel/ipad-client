@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import PencilKit
+import UIKit
 
 /// Connects the notebook with the Claude sessions.
 @MainActor
@@ -18,6 +19,8 @@ final class Desk: ObservableObject {
     @Published private var closedQuestions: Set<Question.ID> = []
     private var key: Data?
     private var forwarding: AnyCancellable?
+    /// The time that iPadOS gives us after the user left for Safari.
+    private var extraTime = UIBackgroundTaskIdentifier.invalid
     /// Drawings that the Mac has not confirmed: message to page and session.
     private var sending: [UUID: (page: UUID, session: String)] = [:]
     private var layouts: [UUID: PageLayout] = [:]
@@ -37,6 +40,8 @@ final class Desk: ObservableObject {
     // MARK: Connection
 
     func wake() {
+        browser.returned()
+        endExtraTime()
         guard let key else { return }
         sessions.start(key: key)
         browser.connect()
@@ -44,8 +49,27 @@ final class Desk: ObservableObject {
 
     func sleep() {
         notebook.save()
+        guard browser.isInSafari, extraTime == .invalid else { return disconnect() }
+        // Safari reaches a server on the Mac through our tunnels, so keep them as long as we may.
+        extraTime = UIApplication.shared.beginBackgroundTask { [weak self] in
+            MainActor.assumeIsolated {
+                self?.disconnect()
+                self?.endExtraTime()
+            }
+        }
+        if extraTime == .invalid { disconnect() }
+    }
+
+    private func disconnect() {
+        notebook.save()
         sessions.stop()
         browser.disconnect()
+    }
+
+    private func endExtraTime() {
+        guard extraTime != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(extraTime)
+        extraTime = .invalid
     }
 
     func pair(with url: URL) {
@@ -135,7 +159,7 @@ final class Desk: ObservableObject {
         guard let visit = browser.visit else { return }
         notebook.insert(Page(
             content: .init(text: "", image: picture), session: visit.session,
-            capturedFrom: (browser.view.url ?? visit.url).absoluteString))
+            capturedFrom: (browser.address ?? visit.url).absoluteString))
         browser.isOpen = false
     }
 

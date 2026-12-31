@@ -24,7 +24,9 @@ struct BrowserView: View {
                         Text(browser.view.url?.absoluteString ?? "").font(.callout).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
                     }
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button("Open in Safari", systemImage: "safari") { browser.openInSafari() }
+                            .disabled(browser.address == nil)
                         Button("Capture") {
                             Task {
                                 if let picture = await browser.capture() { desk.keepCapture(picture) }
