@@ -101,6 +101,19 @@ def start_web_server():
     return f"http://127.0.0.1:{port}/"
 
 
+def read_project_card(claude, folder):
+    """Without a card Claude gets the brief to write one, and with a card it gets the card."""
+    card = pathlib.Path(folder).resolve() / "cards" / "ipad-client.md"
+    about = claude.call("get_project_card")["content"][0]["text"]
+    assert "not prepared" in about and f"writing the card {card}" in about, about
+    prompt = claude.request("prompts/get", {"name": "prepare"})["messages"][0]["content"]["text"]
+    assert str(card) in prompt, prompt
+    card.parent.mkdir()
+    card.write_text("# ipad-client\nStart it with {make start}")  # braces are not for us to fill in
+    about = claude.call("get_project_card")["content"][0]["text"]
+    assert about.endswith("Start it with {make start}"), about
+
+
 def converse(claude, web):
     deadline = time.monotonic() + 60
     while claude.call("get_drawing").get("isError"):  # until the app has started
@@ -153,6 +166,7 @@ def converse_on_board(claude, folder):
 def main(ui_test):
     with tempfile.TemporaryDirectory(prefix="e2e-") as folder:
         claude = Claude(folder)
+        read_project_card(claude, folder)
         claude.call("show_on_ipad", text=PAGE)
         user = subprocess.Popen(ui_test, env=os.environ | {"TEST_RUNNER_CLAUDE_DRAW_KEY": KEY})
         try:

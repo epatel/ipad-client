@@ -10,7 +10,6 @@ with --dangerously-load-development-channels server:ipad
 """
 
 import asyncio
-import os
 import pathlib
 import urllib.parse
 
@@ -25,6 +24,7 @@ from mcp.types import JSONRPCMessage, JSONRPCNotification
 import bonjour
 import marks as drawn
 import permission
+import project
 from board import Board
 from connection import Ipad
 
@@ -41,6 +41,7 @@ mcp = FastMCP(
     "ipad",
     instructions=(
         "The user has an iPad with an Apple Pencil and draws or writes on it by hand, in color. "
+        "Call get_project_card once, before you first use the iPad in a session. "
         "For a conversation on the iPad, call show_on_ipad, then wait_for_drawing, "
         "look at what they sent, reply with show_on_ipad and wait again. Keep going until "
         "they say they are done. Their handwriting is the user talking to you. "
@@ -109,6 +110,59 @@ def describe(drawing):
     return (
         f"{about}. Saved as {drawing.path}. "
         f"For draw_on_ipad, this picture is 1000 wide and {drawing.height:.0f} high."
+    )
+
+
+NOT_PREPARED = """\
+This project is not prepared for the iPad: it has no {card}.
+
+If the user came to work on this project, offer to prepare it, before the work and once in a session. Use \
+show_on_ipad if they are on the iPad, and the terminal if not:
+
+# Prepare {name} for the iPad?
+Claude looks through the project once and writes a card: how to see it running, its screens, its look and its parts. \
+Later sessions start with that.
+[ ] Yes, prepare it
+[ ] Not now
+
+If they want it, start a subagent with the brief below as its prompt, unchanged. Say with report_progress what is \
+going on. Then read the card yourself, show the user in a few lines what it says and what is not known, and go on with \
+what they came for. Do not commit the files unless they ask. If they do not want it, or only want to draw or \
+talk, go on without it.
+
+--- Brief for the subagent ---
+{brief}"""
+
+PREPARED = """\
+This project is prepared for the iPad. Use the card below: do not investigate again what it says, and use its \
+addresses, ports, folders, names and frame with open_web_page, open_board and in diagrams. It was true when it was \
+written. If you find that a line is wrong, correct it in {card} and tell the user. If much is wrong, offer to \
+prepare the project again: the user can start that with /mcp__ipad__prepare.
+
+--- Card ---
+{text}"""
+
+
+@mcp.tool()
+async def get_project_card() -> str:
+    """Get what to know about this project before using the iPad: how to run it, its screens, look and parts.
+
+    Call it once in a session, before the first use of the iPad. If the project is not prepared yet, it tells
+    you how to offer that to the user, with the brief for a subagent that does it.
+    """
+    here = project.folder()
+    text = project.read_card(here)
+    if text:
+        return PREPARED.format(card=project.CARD, text=text)
+    return NOT_PREPARED.format(card=project.CARD, name=here.name, brief=project.brief(here))
+
+
+@mcp.prompt()
+def prepare() -> str:
+    """Prepare this project for the iPad, or bring its card up to date."""
+    return (
+        "Start a subagent with the brief below as its prompt, unchanged. Then read the card, and tell me in a few "
+        f"lines what it says and what is not known.\n\n{project.brief(project.folder())}"
     )
 
 
@@ -333,10 +387,9 @@ async def main():
     options = server.create_initialization_options(
         experimental_capabilities={"claude/channel": {}, "claude/channel/permission": {}}
     )
-    project = pathlib.Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).name
     async with stdio_server() as (incoming, outgoing):
         port = await ipad.listen()
-        advertisement = bonjour.advertise(project or "Claude", port)  # noqa: F841 - keep it alive
+        advertisement = bonjour.advertise(project.folder().name or "Claude", port)  # noqa: F841 - keep it alive
         send, others = anyio.create_memory_object_stream(0)
         try:
             async with asyncio.TaskGroup() as tasks:

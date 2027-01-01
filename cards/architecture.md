@@ -12,12 +12,13 @@ flowchart LR
 
 ## Parts
 
-- `mac/server.py`: the MCP tools `show_on_ipad`, `show_group_on_ipad`, `draw_on_ipad`, `open_web_page`, `open_board`, `report_progress`,
+- `mac/server.py`: the MCP tools `show_on_ipad`, `show_group_on_ipad`, `draw_on_ipad`, `get_project_card`, `open_web_page`, `open_board`, `report_progress`,
   `wait_for_drawing` and `get_drawing`.
 - `mac/connection.py`: accepts the app, queues drawings, and keeps pages until the app confirms them.
 - `mac/permission.py`: permission questions of Claude Code, to show on the iPad.
 - `mac/marks.py`: what Claude can draw, and its place on the page. `Mark.swift` draws it.
 - `mac/board/`: shows designs from a folder as web pages. It knows nothing of the iPad. See Design board.
+- `mac/project.py`: the card of the project that Claude works in. `mac/prepare.md` is the brief to write it.
 - `mac/bonjour.py`: advertises the server through macOS itself, so nothing stays behind after a crash.
 - `mac/pairing.py`: the shared key and TLS. `mac/pair.py` shows the key as a QR code.
 - `ipad/ClaudeDraw/Desk.swift`: connects the pages (`Notebook`) with the sessions (`Sessions`, one
@@ -141,6 +142,14 @@ screen, so `Desk.sleep` asks for extra time then (about 30 seconds). Side by sid
 
 The app clears the browser's saved copies each time Claude opens a page. Otherwise the user would see
 the old version after a change, because simple web servers send no rule about how long a copy is good.
+
+## Prepared projects
+
+`get_project_card` is the first call in a session. It has two answers: the card of the project, `cards/ipad-client.md`,
+or how to offer the user to prepare it, with the brief for a subagent. It is a tool and not a part of the server's
+instructions, because those are read once at the start, are short, and would be sent in every session. The brief is
+not a skill, so that it works wherever the server does. The server only reads the card: Claude writes it, and uses
+what it says with the other tools.
 
 ## Design board
 

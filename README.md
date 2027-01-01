@@ -57,6 +57,9 @@ time you press Send. In this folder, `make start` does it for you.
   to draw on and send, and **Send view** sends it as it is. The globe button goes back to the web page.
   The compass button opens it in Safari. A page that runs on your Mac works there for about half a
   minute after you leave the app. Put the two apps side by side to use it for longer.
+- The first time in a project, Claude offers to prepare it: a subagent looks through the project and writes
+  `cards/ipad-client.md`, with how to see it running, its screens, its look and its parts. Later sessions read that
+  card first. Commit it to share it. `/mcp__ipad__prepare` brings it up to date.
 - Claude can open a design board: app and web screens or architecture diagrams from a folder in your project,
   in device frames, with variants side by side and earlier versions. It follows each change by itself. The Pencil
   draws right on it, and **Send view** sends what you see and stays there. Ink belongs to the version that you
