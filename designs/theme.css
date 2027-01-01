@@ -1,0 +1,10 @@
+/* ClaudeDraw's look. The app uses iPadOS system colors for --surface, --text, --muted, --line and --accent
+   and has no values of its own for them, so those stay as the board sets them. */
+:root {
+  --bg: #ffffff;  /* ipad/ClaudeDraw/PageLayout.swift, paper */
+  --radius: 20px;  /* ipad/ClaudeDraw/Activity.swift and Question.swift, panels */
+  --font: system-ui, -apple-system, sans-serif;  /* ipad/ClaudeDraw/PageText.swift, systemFont */
+}
+:root[data-theme="dark"] {
+  --bg: #1c1c1c;  /* ipad/ClaudeDraw/PageLayout.swift, paper: white 0.11 */
+}
