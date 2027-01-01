@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import unittest.mock
 
-from board import Board, screens, watch
+from board import Board, ink, screens, watch
 
 
 class BoardTest(unittest.TestCase):
@@ -37,8 +37,21 @@ class BoardTest(unittest.TestCase):
         connection.request("GET", path, headers={"Host": f"{host}:{self.board.port}"})
         return connection.getresponse()
 
+    def post_ink(self, file, message, origin=None):
+        connection = http.client.HTTPConnection("localhost", self.board.port, timeout=5)
+        self.addCleanup(connection.close)
+        origin = origin or self.board.url.rstrip("/")
+        connection.request("POST", f"/_board/ink/{file}", json.dumps(message), {"Origin": origin})
+        return connection.getresponse().status
+
     def text(self, path):
         return self.get(path).read().decode()
+
+    def unwatched(self):
+        """A screen in a folder without a board, which would save versions at the same time."""
+        folder = self.folder.parent / "unwatched"
+        folder.mkdir()
+        return screens.Screen("many", "", "many.html"), screens.History(folder)
 
     def wait_for_versions(self, file, count):
         """Each new version is told as a change, so wait for those."""
@@ -96,13 +109,40 @@ class BoardTest(unittest.TestCase):
         )
 
     def test_old_versions_make_place_for_new_ones(self):
-        screen = screens.Screen("many", "", "many.html")
-        history = screens.History(self.folder)
+        screen, history = self.unwatched()
         with unittest.mock.patch.object(screens, "MAX_VERSIONS", 3):
             for number in range(5):
-                self.write("many.html", str(number))
+                (history.folder / screen.file).write_text(str(number))
                 history.save(screen)
         self.assertEqual(history.numbers(screen), [3, 4, 5])
+
+    def test_ink_stays_with_the_version_it_was_drawn_on(self):
+        self.wait_for_versions("login.html", 1)
+        strokes = [{"scrolls": True, "width": 3, "points": [[1, 2], [3, 4]]}]
+        content = json.loads(self.text("/_board/ink/login.html"))["content"]
+        self.assertEqual(self.post_ink("login.html", {"content": content, "strokes": strokes}), 200)
+        self.assertEqual(json.loads(self.text("/_board/ink/login.html"))["strokes"], strokes)
+        self.write("login.html", "<h1>Welcome back</h1>")
+        self.wait_for_versions("login.html", 2)
+        self.assertEqual(json.loads(self.text("/_board/ink/login.html"))["strokes"], [])
+        self.assertEqual(json.loads(self.text("/_board/ink/login.html?version=1"))["strokes"], strokes)
+
+    def test_refuses_ink_from_elsewhere(self):
+        good = {"content": "a" * 16, "strokes": [{}]}
+        self.assertEqual(self.post_ink("login.html", good, origin="https://example.com"), 403)
+        self.assertEqual(self.post_ink("nothing.html", good), 404)
+        self.assertEqual(self.post_ink("login.html", good | {"content": "../../../secret1"}), 400)
+        self.assertEqual(self.post_ink("login.html", []), 400)
+
+    def test_ink_goes_with_the_version_it_belongs_to(self):
+        screen, history = self.unwatched()
+        place = history.make_place(screen)
+        with unittest.mock.patch.object(screens, "MAX_VERSIONS", 2):
+            for number in range(4):
+                (history.folder / screen.file).write_text(str(number))
+                ink.save(place, ink.name_content(str(number).encode()), [{}])
+                history.save(screen)
+        self.assertEqual([bool(ink.load(place, ink.name_content(str(n).encode()))) for n in range(4)], [0, 0, 1, 1])
 
     def test_address_leads_to_the_files(self):
         self.assertEqual(

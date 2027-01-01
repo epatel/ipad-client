@@ -54,12 +54,14 @@ time you press Send. In this folder, `make start` does it for you.
   the button at the top right, such as "2 of 4", steps through them.
 - Claude can draw on your page too, in orange. The eye button hides and shows that.
 - Claude can open a web page, also one that runs on your Mac. **Capture** makes a page of what you see,
-  to draw on and send. The globe button goes back to the web page.
+  to draw on and send, and **Send view** sends it as it is. The globe button goes back to the web page.
   The compass button opens it in Safari. A page that runs on your Mac works there for about half a
   minute after you leave the app. Put the two apps side by side to use it for longer.
 - Claude can open a design board: app and web screens or architecture diagrams from a folder in your project,
-  in device frames, with variants side by side and earlier versions. It follows each change by itself. Capture it
-  to draw on it. Ask for it with "let's design the checkout on the board". `make board DIR=<folder>` shows
+  in device frames, with variants side by side and earlier versions. It follows each change by itself. The Pencil
+  draws right on it, and **Send view** sends what you see and stays there. Ink belongs to the version that you
+  drew on: after a change it is gone, and the arrows next to "version" bring both back. Without a
+  Pencil, **Draw** lets a finger or the mouse draw. Ask for it with "let's design the checkout on the board". `make board DIR=<folder>` shows
   a board in a browser without Claude. Diagrams need internet, because Mermaid is loaded from a CDN.
 - After Send, a panel shows what Claude is doing. Tap it to see the earlier steps.
 - When Claude Code asks for a permission on the Mac, the iPad shows what it asks. You answer on the Mac.

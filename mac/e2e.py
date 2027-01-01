@@ -143,7 +143,11 @@ def converse_on_board(claude, folder):
     claude.call("open_board", folder=str(design.parent), screen="login")
     about = claude.call("wait_for_drawing", timeout_minutes=1)["content"][0]["text"]
     assert f"which shows {design}" in about, about
+    ink = [json.loads(path.read_text()) for path in (design.parent / ".history" / "login").glob("ink-*.json")]
+    assert len(ink) == 1 and [stroke["scrolls"] for stroke in ink[0]] == [True, False], ink
     design.write_text("<h1>Welcome back</h1>")  # the UI test sees it without a call
+    time.sleep(3)
+    claude.call("show_on_ipad", text="Is this better?")
 
 
 def main(ui_test):

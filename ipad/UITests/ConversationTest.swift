@@ -102,11 +102,23 @@ final class ConversationTest: XCTestCase {
     private func followTheBoard(_ app: XCUIApplication) {
         XCTAssertTrue(app.webViews.staticTexts["Log in here"].waitForExistence(timeout: 20))
         keep("board")
-        app.buttons["Capture"].tap()
-        XCTAssertTrue(app.buttons["Send"].waitForExistence(timeout: 5))
-        app.buttons["Send"].tap()
-        app.buttons["Web page"].tap()
+        let web = app.webViews.firstMatch
+        web.descendants(matching: .any)["Draw"].firstMatch.tap()  // a switch for iPadOS, as it stays pressed
+        // One stroke on the screen in its frame, and one next to it.
+        for (from, to) in [((0.4, 0.3), (0.6, 0.4)), ((0.75, 0.5), (0.95, 0.6))] {
+            web.coordinate(withNormalizedOffset: CGVector(dx: from.0, dy: from.1))
+                .press(forDuration: 0.05, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: to.0, dy: to.1)))
+        }
+        keep("ink on the board")
+        app.buttons["Send view"].tap()
+        // The board stays open and follows the change, and an answer on a page is offered.
         XCTAssertTrue(app.webViews.staticTexts["Welcome back"].waitForExistence(timeout: 15))
+        let answer = app.buttons["New from Claude"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        keep("answer while on the board")
+        answer.tap()
+        XCTAssertTrue(app.buttons["Send"].waitForExistence(timeout: 5))
+        XCTAssertFalse(answer.exists)
     }
 
     private func keep(_ name: String) {

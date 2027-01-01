@@ -36,6 +36,8 @@ unplug the iPad and plug it in again. The first time, Xcode copies about 3 GB of
 
 A person must test these, because the simulator cannot show them:
 
+- drawing on the design board with the Pencil while a finger scrolls it: the simulator has only fingers, and
+  its newer WebKit does not show the gaps that iPadOS 16 leaves in some SVG curves
 - Pencil pressure, tilt and palm rejection, and scrolling and ticking with a finger
 - pairing with the Camera app, and the question about the local network
 - locking the iPad for a minute while Claude shows a page: the page must appear after unlocking

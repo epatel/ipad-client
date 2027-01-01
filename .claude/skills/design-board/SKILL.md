@@ -16,8 +16,9 @@ Do not build a viewer, device frame, variant switcher, dark mode switch or reloa
    subject and set it there.
 3. Write the first files, then call `open_board`. For an open question, make 2 or 3 variants that differ in
    structure, not in color. Say in each `<title>` what it tries. For a clear request, make one.
-4. Call `wait_for_drawing`. The answer names the files behind a capture. Marks on a capture are edits to
-   those files. An address with `?version=3` is an earlier version: the user may want it back.
+4. Call `wait_for_drawing`. The user draws on the board and presses Send view, or Capture. The answer
+   names the files in the picture, and the marks on it are edits to those files. Marks disappear from the board when
+   you change that file, so handle all of them, and say which you left out. An address with `?version=3` is an earlier version: the user may want it back.
 5. Edit the files in place. The board reloads, so do not call `open_board` again. Then wait again.
 6. When the user picks a variant, delete the others and go on with that one. Ask before deleting a variant
    that they did not turn down.

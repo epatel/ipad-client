@@ -101,9 +101,12 @@ final class Desk: ObservableObject {
         guard let target else {
             return sessions.connected.isEmpty ? "Looking for Claude…" : "Choose a session"
         }
-        guard sessions.connected.contains(target) else { return "\(target) is not connected" }
-        if let status = statuses[target] { return status }
-        return activities[target]?.status ?? "Connected"
+        return status(of: target)
+    }
+
+    func status(of session: String) -> String {
+        guard sessions.connected.contains(session) else { return "\(session) is not connected" }
+        return statuses[session] ?? activities[session]?.status ?? "Connected"
     }
 
     /// What Claude is doing in the session of this page.
@@ -154,7 +157,9 @@ final class Desk: ObservableObject {
 
     func openArrival() {
         switch arrival {
-        case .page(let id): notebook.show(id)
+        case .page(let id):
+            notebook.show(id)
+            browser.isOpen = false
         case .web: browser.isOpen = true
         case nil: break
         }
@@ -166,11 +171,29 @@ final class Desk: ObservableObject {
     }
 
     func keepCapture(_ picture: Data) {
+        insertCapture(picture)
+        browser.isOpen = false
+    }
+
+    var canSendView: Bool { browser.visit.map { sessions.connected.contains($0.session) } ?? false }
+
+    /// Sends what the web page shows, such as ink on a design board, and stays there to see the answer.
+    func sendView(_ picture: Data) {
+        guard canSendView else { return }
+        insertCapture(picture)
+        send()
+    }
+
+    func closeBrowser() {
+        browser.isOpen = false
+        clearSeenArrival()
+    }
+
+    private func insertCapture(_ picture: Data) {
         guard let visit = browser.visit else { return }
         notebook.insert(Page(
             content: .init(text: "", image: picture), session: visit.session,
             capturedFrom: (browser.address ?? visit.url).absoluteString))
-        browser.isOpen = false
     }
 
     private func mac(behind visit: Browser.Visit) -> Tunnel.Target? {
@@ -261,7 +284,7 @@ final class Desk: ObservableObject {
     private func show(_ page: Page) {
         if let group = page.group, group.index > 1 {
             notebook.addBehind(page)
-        } else if !notebook.add(page) {
+        } else if !notebook.add(page) || browser.isOpen {  // the web page covers it
             arrival = .page(page.id)
         }
     }
@@ -282,9 +305,8 @@ final class Desk: ObservableObject {
             $0.notes = earlier + [note]
             $0.hidesNotes = nil
         }
-        if notebook.current.id != page {
-            if notebook.current.isUnsent { arrival = .page(page) } else { notebook.show(page) }
-        }
+        if notebook.current.id != page, !notebook.current.isUnsent { notebook.show(page) }
+        if notebook.current.id != page || browser.isOpen { arrival = .page(page) }
         return true
     }
 

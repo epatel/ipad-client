@@ -1,9 +1,9 @@
 import SwiftUI
 import WebKit
 
-/// The web page with a Capture button.
+/// The web page. Capture makes a page of it to draw on, and Send view sends it as it is.
 struct BrowserView: View {
-    let desk: Desk
+    @ObservedObject var desk: Desk
     @ObservedObject var browser: Browser
 
     var body: some View {
@@ -17,24 +17,37 @@ struct BrowserView: View {
                     }
                     .padding()
                 }
+                // At the bottom, because web pages have their own buttons at the top.
+                .overlay(alignment: .bottom) { ArrivalButton(desk: desk).padding(.bottom, 32) }
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarLeading) { navigation }
                     ToolbarItem(placement: .principal) {
-                        Text(browser.view.url?.absoluteString ?? "").font(.callout).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle)
+                        VStack {
+                            Text(browser.view.url?.absoluteString ?? "").font(.callout)
+                            if let session = browser.visit?.session {
+                                Text(desk.status(of: session)).font(.caption).accessibilityIdentifier("web status")
+                            }
+                        }
+                        .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         Button("Open in Safari", systemImage: "safari") { browser.openInSafari() }
                             .disabled(browser.address == nil)
-                        Button("Capture") {
-                            Task {
-                                if let picture = await browser.capture() { desk.keepCapture(picture) }
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
+                        Button("Capture") { capture(desk.keepCapture) }
+                        Button("Send view") { capture(desk.sendView) }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!desk.canSendView)
                     }
                 }
+        }
+        .background(Color(.systemBackground))  // or the buttons of the page behind it shine through
+    }
+
+    private func capture(_ use: @escaping @MainActor (Data) -> Void) {
+        Task {
+            if let picture = await browser.capture() { use(picture) }
         }
     }
 
@@ -48,7 +61,7 @@ struct BrowserView: View {
     }
 
     @ViewBuilder private var navigation: some View {
-        Button("Close") { browser.isOpen = false }
+        Button("Close") { desk.closeBrowser() }
         Button("Back", systemImage: "chevron.left") { browser.view.goBack() }
             .disabled(!browser.view.canGoBack)
         Button("Forward", systemImage: "chevron.right") { browser.view.goForward() }

@@ -21,7 +21,8 @@ class Watcher:
         self._unsaved = {screen.file for screen in self.screens}
         self._last_change = 0
         self._stopped = threading.Event()
-        threading.Thread(target=self._watch, daemon=True).start()
+        self._thread = threading.Thread(target=self._watch, daemon=True)
+        self._thread.start()
 
     @property
     def screens(self):
@@ -71,3 +72,4 @@ class Watcher:
         self._stopped.set()
         with self._changed:
             self._changed.notify_all()
+        self._thread.join()  # so that nothing is written after this

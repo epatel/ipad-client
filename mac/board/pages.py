@@ -55,6 +55,10 @@ class Page:
             self.shown = [screen for screen in self.siblings if screen.variant == view.variant]
         self.single = self.shown[0] if view.name and len(self.shown) == 1 else None
 
+    def path_of(self, screen):
+        """The file to show: the version that was asked for, or the screen as it is now."""
+        return self.watcher.history.path(screen, self.version) or self.watcher.folder / screen.file
+
     @property
     def is_missing(self):
         return bool(self.name) and not self.shown
@@ -112,7 +116,7 @@ class Page:
         )
 
     def _figure(self, screen):
-        path = self.watcher.history.path(screen, self.version) or self.watcher.folder / screen.file
+        path = self.path_of(screen)
         frame, title = screens.describe(screen, path.read_text(errors="replace"))
         width, height = screens.SIZES[frame]
         query = {key: value for key, value in (("theme", self.theme), ("version", self.version)) if value}

@@ -43,7 +43,7 @@ struct DeskView: View {
             VStack(spacing: 12) {
                 QuestionsView(desk: desk)
                 ActivityView(steps: desk.steps)
-                arrival
+                if !browser.isOpen { ArrivalButton(desk: desk) }
             }
             .padding(.top, 12)
         }
@@ -117,16 +117,6 @@ struct DeskView: View {
                     Button(name) { notebook.moveCurrent(to: name) }
                 }
             }
-        }
-    }
-
-    @ViewBuilder private var arrival: some View {
-        if let arrival = desk.arrival {
-            Button(arrival == .web ? "Web page from Claude" : "New from Claude", systemImage: "arrow.right.circle.fill") {
-                desk.openArrival()
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
         }
     }
 }

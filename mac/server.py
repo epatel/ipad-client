@@ -236,8 +236,8 @@ async def open_board(folder: pathlib.Path, screen: str = "") -> str:
 
     The board puts each file in a frame, shows variants side by side, keeps earlier versions, and has
     a light and a dark mode. It reloads by itself when you write a file, so call this once, then just
-    edit. The user captures what they see and draws on it: call wait_for_drawing, which also tells you
-    the files behind the capture. With the design-board skill you get advice on how to iterate.
+    edit. The user draws right on it and sends the view: call wait_for_drawing, which also tells you
+    the files in the picture. With the design-board skill you get advice on how to iterate.
 
     Files, in a folder for designs only, such as <project>/designs (made if it is missing):
     - login.html: a screen. Only write what is inside the body, and a <style>.

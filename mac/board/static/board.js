@@ -24,7 +24,7 @@ function follow(frame) {
   const at = frame.contentWindow.location;
   if (at.protocol === "about:") return;
   const path = decodeURIComponent(at.pathname);
-  if (path === `/_files/${frame.dataset.file}`) return;
+  if (path === `/_files/${frame.dataset.file}`) return prepareInk(frame);
   const address = path.replace(/^\/_files\//, "/").replace(/\.(html|mmd)$/, "");
   const theme = document.documentElement.dataset.theme === "dark" ? "?theme=dark" : "";
   location.href = encodeURI(address) + theme;
@@ -43,7 +43,7 @@ async function update(changed) {
   const old = document.createElement("main");
   old.innerHTML = shownMain;
   if (page.querySelector("main").innerHTML !== old.innerHTML) return location.reload();
-  header.innerHTML = page.querySelector("header").innerHTML;
+  header.querySelector(".bar").innerHTML = page.querySelector(".bar").innerHTML;
   const isShared = changed.some((file) => !/\.(html|mmd)$/.test(file) || /(^|\/)_/.test(file));
   for (const frame of document.querySelectorAll("iframe")) {
     if (isShared || changed.includes(frame.dataset.file)) reload(frame);

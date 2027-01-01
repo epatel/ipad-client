@@ -7,6 +7,8 @@ import pathlib
 import re
 import urllib.parse
 
+from . import ink
+
 KINDS = (".html", ".mmd")
 SIZES = {
     "phone": (390, 844),
@@ -94,8 +96,17 @@ class History:
         self.folder = folder
         self.place = folder / HISTORY
 
+    def place_of(self, screen):
+        return self.place / screen.name / screen.variant
+
+    def make_place(self, screen):
+        place = self.place_of(screen)
+        place.mkdir(parents=True, exist_ok=True)
+        (self.place / ".gitignore").write_text("*\n")
+        return place
+
     def _copies(self, screen):
-        place = self.place / screen.name / screen.variant
+        place = self.place_of(screen)
         suffix = pathlib.PurePosixPath(screen.file).suffix
         return {int(path.stem): path for path in place.glob(f"*{suffix}") if path.stem.isdecimal()}
 
@@ -112,11 +123,17 @@ class History:
         last = max(copies, default=0)
         if last and copies[last].read_bytes() == content:
             return False
-        place = self.place / screen.name / screen.variant
-        place.mkdir(parents=True, exist_ok=True)
-        (self.place / ".gitignore").write_text("*\n")
+        place = self.make_place(screen)
         suffix = pathlib.PurePosixPath(screen.file).suffix
         (place / f"{last + 1:03}{suffix}").write_bytes(content)
-        for number in sorted(copies)[: -(MAX_VERSIONS - 1)]:
-            copies[number].unlink()
+        self._forget_oldest(screen)
         return True
+
+    def _forget_oldest(self, screen):
+        copies = self._copies(screen)
+        oldest = sorted(copies)[:-MAX_VERSIONS]
+        for number in oldest:
+            copies.pop(number).unlink()
+        if oldest:
+            kept = [*copies.values(), self.folder / screen.file]
+            ink.forget(self.place_of(screen), {ink.name_content(path.read_bytes()) for path in kept})

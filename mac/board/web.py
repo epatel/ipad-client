@@ -8,10 +8,12 @@ import sys
 import threading
 import urllib.parse
 
-from . import pages, screens, watch
+from . import ink, pages, screens, watch
 
 HEARTBEAT = 10  # seconds. Writing is the only way to notice that a browser left
+MAX_INK = 8 << 20
 LOCAL = {"localhost", "127.0.0.1"}
+INK = "/_board/ink/"
 
 
 class Server(http.server.ThreadingHTTPServer):
@@ -49,14 +51,15 @@ class Board:
         """The view behind an address of this board."""
         return pages.Page(self.watcher, pages.View.at(address))
 
+    def screen(self, file):
+        return next((screen for screen in self.watcher.screens if screen.file == file), None)
+
     def files_at(self, address):
         """The files that the user sees at an address, or none if it is not on this board."""
         if urllib.parse.urlsplit(address).netloc != urllib.parse.urlsplit(self.url).netloc:
             return []
         page = self.page(address)
-        return [
-            self.watcher.history.path(screen, page.version) or self.folder / screen.file for screen in page.shown
-        ]
+        return [page.path_of(screen) for screen in page.shown]
 
     def find(self, file):
         """A file of the folder that may be served, or None."""
@@ -78,10 +81,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass  # stdout belongs to MCP
 
     def do_GET(self):
-        # Another name means a web page elsewhere that made its own name point to this computer.
-        if self.headers.get("Host", "").rpartition(":")[0] not in LOCAL:
+        if not self._is_local():
             return self._answer(403, b"Use localhost.")
         path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+        if path.startswith(INK):
+            return self._send_ink(path.removeprefix(INK))
         if path == "/_board/changes":
             return self._stream_changes()
         if path.startswith("/_board/"):
@@ -91,14 +95,51 @@ class Handler(http.server.BaseHTTPRequestHandler):
         page = self.server.board.page(self.path)
         self._answer(404 if page.is_missing else 200, page.render().encode())
 
+    def _is_local(self):
+        """Another name means a web page elsewhere that made its own name point to this computer."""
+        return self.headers.get("Host", "").rpartition(":")[0] in LOCAL
+
+    def do_POST(self):
+        """Keep ink. Only the board itself may: any web page can send a POST to this computer."""
+        self.close_connection = True  # a refused body is not read
+        path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+        size = self.headers.get("Content-Length", "")
+        if not self._is_local() or self.headers.get("Origin") != f"http://{self.headers['Host']}":
+            return self._answer(403, b"Only for the board.")
+        fits = size.isdecimal() and int(size) <= MAX_INK
+        if not fits or not path.startswith(INK):
+            return self._answer(400, b"Not ink.")
+        self._keep_ink(path.removeprefix(INK), self.rfile.read(int(size)))
+
+    def _keep_ink(self, file, body):
+        board = self.server.board
+        screen = board.screen(file)
+        if not screen:
+            return self._answer(404, b"Not found.")
+        try:
+            message = json.loads(body)
+            ink.save(board.watcher.history.make_place(screen), message["content"], message["strokes"])
+        except (ValueError, KeyError, TypeError):
+            return self._answer(400, b"Not ink.")
+        self._answer(200, b"{}", "application/json")
+
+    def _send_ink(self, file):
+        board = self.server.board
+        screen = board.screen(file)
+        if not screen:
+            return self._answer(404, b"Not found.")
+        content = ink.name_content(board.page(self.path).path_of(screen).read_bytes())
+        strokes = ink.load(board.watcher.history.place_of(screen), content)
+        self._answer(200, json.dumps({"content": content, "strokes": strokes}).encode(), "application/json")
+
     def _send_design(self, file):
         path = self.server.board.find(file)
         if not path or path.suffix not in screens.KINDS:
             return self._send_file(path)
         page = self.server.board.page(self.path)
-        for screen in page.all:
-            if screen.file == file:
-                path = page.watcher.history.path(screen, page.version) or path
+        screen = self.server.board.screen(file)
+        if screen:
+            path = page.path_of(screen)
         self._answer(200, pages.screen_page(file, path.read_text(errors="replace"), page.theme).encode())
 
     def _send_file(self, path):

@@ -155,8 +155,13 @@ So the app needs no part in it, and `python -m board` works without the iPad.
   because the iPad misses changes while it sleeps. Only the changed frames reload, to keep the place.
 - A version is a copy in `.history/`, made when a file has been quiet for 2 seconds. It ignores itself in git.
   Theme and pictures have no versions.
+- Ink is drawn by the web page (`static/ink.js`), not by PencilKit, so it scrolls and scales with the screen it is on and
+  works with a mouse. Strokes are in the units of their screen. `.history/<screen>/ink-<hash>.json` keeps them by the
+  content they were drawn on, so ink never lies on a design that changed. Claude sees it in the picture of Send view.
+- iPadOS scrolls with the Pencil unless `touchstart` is cancelled. Only there can the Pencil be told from a finger.
+- While the web page is open it covers the pages, so an answer on a page is offered with a button (`ArrivalButton`).
 - The server accepts only the host names of this computer. Otherwise a web site could read the designs by
-  pointing its own name to 127.0.0.1.
+  pointing its own name to 127.0.0.1. Ink must also come from the board's own origin.
 - Instructions are in two places on purpose: the tool describes the files, because it is always there, and the
   skill `design-board` how to iterate. `make install` links the skill into `~/.claude/skills`.
 
