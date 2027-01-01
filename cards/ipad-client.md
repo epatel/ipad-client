@@ -38,7 +38,7 @@ All in `ipad/ClaudeDraw/`. There are no routes.
 - Frame: `tablet` upright, `tablet-wide` on its side. The app is for iPad only.
 
 ## Designs
-`designs/`. It has only `theme.css`. Diagrams need internet, because Mermaid comes from a CDN.
+`designs/`. It has `theme.css` and `architecture.mmd`, the parts below as a diagram. Diagrams need internet, because Mermaid comes from a CDN.
 
 ## Architecture
 - `server.py` in `mac/`: the MCP tools. Talks to Claude Code over stdio, and uses the parts of `mac/` below

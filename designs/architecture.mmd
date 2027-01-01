@@ -1,0 +1,29 @@
+flowchart TB
+    claude[Claude Code]
+
+    subgraph mac [Mac: mac/]
+        server[server.py<br>MCP tools]
+        board[Board<br>designs as web pages]
+        ipad[Ipad<br>queue and outbox]
+    end
+
+    subgraph app [iPad: ClaudeDraw]
+        link[Sessions and Link]
+        tunnels[Tunnels]
+        desk[Desk]
+        notebook[(Notebook<br>saved pages)]
+        browser[Browser<br>web page]
+        layout[PageLayout<br>draws a page]
+    end
+
+    claude <-->|MCP over stdio| server
+    server -->|opens a folder| board
+    server <-->|pages, drawings| ipad
+    ipad <-->|encrypted TCP| link
+    board <-->|web traffic| ipad
+    ipad <-->|same key, own connection| tunnels
+    link <-->|messages| desk
+    tunnels <--> browser
+    desk --> browser
+    desk <--> notebook
+    desk --> layout
