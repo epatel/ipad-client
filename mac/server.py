@@ -25,6 +25,7 @@ from mcp.types import JSONRPCMessage, JSONRPCNotification
 import bonjour
 import marks as drawn
 import permission
+from board import Board
 from connection import Ipad
 
 MAX_PICTURE = 30 << 20
@@ -55,12 +56,15 @@ mcp = FastMCP(
         "For several pictures that belong together, use show_group_on_ipad. They can send several pages at once too. "
         "To answer right where they drew, use draw_on_ipad. To look at a web page or an app you are "
         "building together, use open_web_page: they navigate, capture what they see and draw on it. "
+        "To design screens or a system architecture together, use open_board: it frames and reloads plain "
+        "HTML and Mermaid files, so do not build a viewer of your own. "
         "Read marks as edits: a circle or tick picks, a cross-out removes, an arrow moves. If you are not "
         "sure what a mark or word says, show how you read it and ask, above all before doing "
         "something that is hard to undo. Keep long details for the terminal."
     ),
 )
 outgoing = None  # stream to Claude Code, set while running
+boards = {}  # folder: Board
 
 
 async def announce(drawings):
@@ -95,6 +99,9 @@ def describe(drawing):
     about = f"Page {drawing.page}"
     if drawing.captured_from:
         about += f", a capture of the web page {drawing.captured_from}"
+        files = [str(file) for board in boards.values() for file in board.files_at(drawing.captured_from)]
+        if files:
+            about += f" which shows {', '.join(files)}"
     elif drawing.on_reply:
         about += ", drawn on top of a page you showed"
     if drawing.ticked is not None:
@@ -221,6 +228,50 @@ async def open_web_page(url: str, other_ports: list[int] = []) -> str:
     if await ipad.browse(url, ports):
         return "Sent to the iPad. If the user is drawing, they open it when they are ready."
     return f"Not opened yet: it will open when the iPad connects. {NOT_CONNECTED}"
+
+
+@mcp.tool()
+async def open_board(folder: pathlib.Path, screen: str = "") -> str:
+    """Show designs from a folder on the user's iPad: app and web screens, and architecture diagrams.
+
+    The board puts each file in a frame, shows variants side by side, keeps earlier versions, and has
+    a light and a dark mode. It reloads by itself when you write a file, so call this once, then just
+    edit. The user captures what they see and draws on it: call wait_for_drawing, which also tells you
+    the files behind the capture. With the design-board skill you get advice on how to iterate.
+
+    Files, in a folder for designs only, such as <project>/designs (made if it is missing):
+    - login.html: a screen. Only write what is inside the body, and a <style>.
+    - checkout/A.html, checkout/B.html: variants of one screen, side by side.
+    - overview.mmd: a Mermaid diagram.
+    - theme.css: loaded in every screen. Set --bg, --surface, --text, --muted, --accent, --on-accent,
+      --line, --radius and --font there, and dark colors under [data-theme="dark"].
+    - _parts/ or _name: not shown as screens. Pictures and other files can be anywhere.
+
+    In a screen, <meta name="frame" content="phone"> chooses the frame: phone (390x844, the default), tablet
+    (820x1180), tablet-wide or browser (1280x800). <title> is a short note next to the name, such as what
+    is different in this variant. Links such as <a href="/login"> go to another screen.
+
+    Args:
+        folder: Absolute path of the folder with the designs.
+        screen: What to open first, such as "checkout" or "checkout/B". Empty shows everything.
+    """
+    path = folder.expanduser()
+    if not path.is_absolute():
+        raise ToolError("Give the absolute path of the folder.")
+    path = path.resolve()
+    if path not in boards:
+        try:
+            boards[path] = await asyncio.to_thread(Board, path)
+        except (OSError, ValueError) as e:
+            raise ToolError(f"Could not open the board: {e}") from None
+    board = boards[path]
+    url = board.url + urllib.parse.quote(screen.strip("/"))
+    if board.page(url).is_missing:
+        raise ToolError(f"There is no screen {screen}. There are: {', '.join(board.addresses) or 'none yet'}.")
+    about = f"The board is at {url}, also for a browser on this computer. It follows each change of a file."
+    if await ipad.browse(url, {board.port}):
+        return f"Sent to the iPad. {about}"
+    return f"Not opened on the iPad yet: it will open when the iPad connects. {NOT_CONNECTED} {about}"
 
 
 @mcp.tool()

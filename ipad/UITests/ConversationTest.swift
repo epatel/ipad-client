@@ -71,6 +71,7 @@ final class ConversationTest: XCTestCase {
         dark.press(forDuration: 1)
         app.buttons["Same as iPad"].tap()
         try sendPagesTogether(app, at)
+        followTheBoard(app)
     }
 
     /// Claude shows three pages together, and the user sends two of them together.
@@ -95,6 +96,17 @@ final class ConversationTest: XCTestCase {
         keep("send several")
         sendTwo.tap()
         XCTAssertTrue(app.buttons["Hide Claude's marks"].waitForExistence(timeout: 15))
+    }
+
+    /// Claude opens a board with a design, and changes the design after the user sends a capture of it.
+    private func followTheBoard(_ app: XCUIApplication) {
+        XCTAssertTrue(app.webViews.staticTexts["Log in here"].waitForExistence(timeout: 20))
+        keep("board")
+        app.buttons["Capture"].tap()
+        XCTAssertTrue(app.buttons["Send"].waitForExistence(timeout: 5))
+        app.buttons["Send"].tap()
+        app.buttons["Web page"].tap()
+        XCTAssertTrue(app.webViews.staticTexts["Welcome back"].waitForExistence(timeout: 15))
     }
 
     private func keep(_ name: String) {

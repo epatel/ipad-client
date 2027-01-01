@@ -12,11 +12,12 @@ flowchart LR
 
 ## Parts
 
-- `mac/server.py`: the MCP tools `show_on_ipad`, `show_group_on_ipad`, `draw_on_ipad`, `open_web_page`, `report_progress`,
+- `mac/server.py`: the MCP tools `show_on_ipad`, `show_group_on_ipad`, `draw_on_ipad`, `open_web_page`, `open_board`, `report_progress`,
   `wait_for_drawing` and `get_drawing`.
 - `mac/connection.py`: accepts the app, queues drawings, and keeps pages until the app confirms them.
 - `mac/permission.py`: permission questions of Claude Code, to show on the iPad.
 - `mac/marks.py`: what Claude can draw, and its place on the page. `Mark.swift` draws it.
+- `mac/board/`: shows designs from a folder as web pages. It knows nothing of the iPad. See Design board.
 - `mac/bonjour.py`: advertises the server through macOS itself, so nothing stays behind after a crash.
 - `mac/pairing.py`: the shared key and TLS. `mac/pair.py` shows the key as a QR code.
 - `ipad/ClaudeDraw/Desk.swift`: connects the pages (`Notebook`) with the sessions (`Sessions`, one
@@ -140,6 +141,24 @@ screen, so `Desk.sleep` asks for extra time then (about 30 seconds). Side by sid
 
 The app clears the browser's saved copies each time Claude opens a page. Otherwise the user would see
 the old version after a change, because simple web servers send no rule about how long a copy is good.
+
+## Design board
+
+`open_board` starts a web server in the MCP server, one for each folder, and opens it like any local web page.
+So the app needs no part in it, and `python -m board` works without the iPad.
+
+- The files are the only state: `name.html`, `name/variant.html` and `.mmd`. There is no list to keep in sync.
+- The address always names what is visible, with variant, `theme` and `version`. A capture carries only the
+  address, and `Board.files_at` turns it into the files that Claude must edit. So a link inside a screen moves
+  the whole board instead of only its frame.
+- `Watcher` polls the folder and numbers the changes. A browser asks for all after the number that it knows,
+  because the iPad misses changes while it sleeps. Only the changed frames reload, to keep the place.
+- A version is a copy in `.history/`, made when a file has been quiet for 2 seconds. It ignores itself in git.
+  Theme and pictures have no versions.
+- The server accepts only the host names of this computer. Otherwise a web site could read the designs by
+  pointing its own name to 127.0.0.1.
+- Instructions are in two places on purpose: the tool describes the files, because it is always there, and the
+  skill `design-board` how to iterate. `make install` links the skill into `~/.claude/skills`.
 
 ## How a drawing reaches Claude
 

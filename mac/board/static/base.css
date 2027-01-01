@@ -1,0 +1,29 @@
+/* What every screen starts with. theme.css in the folder of the designs comes after it. */
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f3f3f5;
+  --text: #1a1a1e;
+  --muted: #6a6a73;
+  --accent: #1f5fd0;
+  --on-accent: #ffffff;
+  --line: #dcdce1;
+  --radius: 12px;
+  --font: system-ui, -apple-system, sans-serif;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141416;
+  --surface: #222226;
+  --text: #f2f2f4;
+  --muted: #a0a0aa;
+  --accent: #7fa9ff;
+  --on-accent: #10182b;
+  --line: #38383f;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 16px/1.45 var(--font); }
+h1, h2, h3, p { margin: 0; }
+a { color: var(--accent); }
+img, svg { max-width: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }

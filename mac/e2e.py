@@ -136,6 +136,16 @@ def converse_in_groups(claude):
     assert f"Drawn on page {third}" in claude.call("draw_on_ipad", marks=MARKS[:1], page=third)["content"][0]["text"]
 
 
+def converse_on_board(claude, folder):
+    design = pathlib.Path(folder).resolve() / "designs" / "login.html"
+    design.parent.mkdir()
+    design.write_text("<h1>Log in here</h1>")
+    claude.call("open_board", folder=str(design.parent), screen="login")
+    about = claude.call("wait_for_drawing", timeout_minutes=1)["content"][0]["text"]
+    assert f"which shows {design}" in about, about
+    design.write_text("<h1>Welcome back</h1>")  # the UI test sees it without a call
+
+
 def main(ui_test):
     with tempfile.TemporaryDirectory(prefix="e2e-") as folder:
         claude = Claude(folder)
@@ -143,6 +153,7 @@ def main(ui_test):
         user = subprocess.Popen(ui_test, env=os.environ | {"TEST_RUNNER_CLAUDE_DRAW_KEY": KEY})
         try:
             converse(claude, start_web_server())
+            converse_on_board(claude, folder)
             passed = user.wait() == 0
         finally:
             user.terminate()

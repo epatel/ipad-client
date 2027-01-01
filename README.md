@@ -29,8 +29,8 @@ You need a Mac with Xcode, `uv` and Claude Code, and an iPad with iPadOS 16 or l
    developer team the app works for 7 days. Then run this again.
 4. `make pair` shows a QR code. Scan it with the iPad's Camera app and tap the link. Allow the app to
    find devices on the local network.
-5. `make install` makes the iPad available to Claude Code in all your projects. Keep the folder,
-   because the server runs from it.
+5. `make install` makes the iPad available to Claude Code in all your projects, with the skill
+   `design-board`. Keep the folder, because both are used from it.
 
 The Mac and the iPad must be on the same network. If macOS asks, allow incoming connections.
 
@@ -57,6 +57,10 @@ time you press Send. In this folder, `make start` does it for you.
   to draw on and send. The globe button goes back to the web page.
   The compass button opens it in Safari. A page that runs on your Mac works there for about half a
   minute after you leave the app. Put the two apps side by side to use it for longer.
+- Claude can open a design board: app and web screens or architecture diagrams from a folder in your project,
+  in device frames, with variants side by side and earlier versions. It follows each change by itself. Capture it
+  to draw on it. Ask for it with "let's design the checkout on the board". `make board DIR=<folder>` shows
+  a board in a browser without Claude. Diagrams need internet, because Mermaid is loaded from a CDN.
 - After Send, a panel shows what Claude is doing. Tap it to see the earlier steps.
 - When Claude Code asks for a permission on the Mac, the iPad shows what it asks. You answer on the Mac.
 - The moon button switches to dark mode, and the sun button back. Hold it to follow the iPad's setting,

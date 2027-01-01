@@ -28,7 +28,7 @@ restart of Claude Code. New Swift files need no change to the Xcode project: it 
 @CARDS.md
 
 ### Architecture
-- [architecture](cards/architecture.md) — changing an MCP tool, a message between Mac and iPad, pairing or encryption, page layout, or how Send reaches Claude
+- [architecture](cards/architecture.md) — changing an MCP tool, the design board, a message between Mac and iPad, pairing or encryption, page layout, or how Send reaches Claude
 
 ### Testing
 - [testing-the-app](cards/testing-the-app.md) — checking a change to the app in the simulator or on a real iPad, or simulating pen input

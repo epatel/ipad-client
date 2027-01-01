@@ -1,0 +1,23 @@
+<style>
+  html, body { height: 100%; }
+  body { margin: 0; }
+  .mermaid { margin: 0; padding: 24px; height: 100%; box-sizing: border-box; font: 16px/1.5 var(--font); display: grid; place-items: center; }
+  .mermaid svg { width: 100%; height: 100%; max-width: 100% !important; }
+  .mermaid.source, .problem { white-space: pre-wrap; font: 16px/1.5 ui-monospace, monospace; display: block; }
+</style>
+<pre class="mermaid source">$source</pre>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.min.js" crossorigin="anonymous"
+  integrity="sha384-TxQHtmX41zT7+Usuq2Lc2q3Scx8O5jnvSSzQp9Gc4i6ikEsihcZ8gi3eLehP3b5F"></script>
+<script>
+  // Without the library, such as without internet, the text of the diagram stays visible.
+  const diagram = document.querySelector(".mermaid");
+  const source = diagram.textContent;
+  if (window.mermaid) {
+    diagram.classList.remove("source");
+    mermaid.initialize({ startOnLoad: false, theme: "$look", fontFamily: getComputedStyle(document.body).fontFamily, securityLevel: "strict" });
+    mermaid.run({ nodes: [diagram] }).catch((error) => {
+      diagram.className = "problem";
+      diagram.textContent = `This diagram has a mistake.\n\n$${error.message || error}\n\n$${source}`;
+    });
+  }
+</script>
